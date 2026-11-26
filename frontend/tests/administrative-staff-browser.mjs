@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { chromium } from 'playwright'
+
+const server = spawn('npm', ['run', 'preview', '--', '--host', '127.0.0.1'], { stdio: 'ignore' })
+const origin = 'http://127.0.0.1:4173'
+let browser
+try {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try { if ((await fetch(origin)).ok) break } catch { /* Wait for isolated preview. */ }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  browser = await chromium.launch({ headless: true })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true })
+  const errors = []
+  const calls = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const master = { id: 1, name: 'Titular del sistema', role: 'administrator', email: 'master@example.test', is_active: true }
+  const staff = { id: 2, name: 'Personal de prueba', role: 'administrative_staff', email: 'staff@example.test', is_active: true }
+  const teacher = { id: 3, name: 'Docente de prueba', role: 'teacher', email: 'teacher@example.test', is_active: true }
+  const queueItem = { id: 10, code: 'AP-FIXTURE', title: 'Versión enviada', authors: ['Autora de prueba'], status: 'in_review', submitted_at: null, review_release_id: 14 }
+  let queue = [queueItem]
+  let current = staff
+  let menuAvailable = true
+  // Include every privileged destination to prove UI authorization is independent of configuration.
+  const menu = ['users', 'reports', 'audit', 'catalog', 'news-admin', 'research-extension', 'settings', 'backups']
+    .map((route_key, index) => ({ route_key, sort_order: index, label: ['Cuentas de usuario', 'Informes', 'Bitácora', 'Catálogo académico', 'Noticias', 'Investigación y extensión', 'Configuración', 'Respaldos'][index] }))
+  const aggregate = { business: { academic_products_total: 1, published_products: 1, research_projects: 0, extension_records: 0, by_status: { published: 1 }, by_type: [], by_year: [] }, access: { accepted_logins: 4, failed_logins: 2, page_visits: {}, most_viewed_products: [], most_downloaded_products: [] } }
+  await page.route('**/sanctum/csrf-cookie', (route) => route.fulfill({ status: 204 }))
+  await page.route('**/api/**', (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const method = request.method()
+    calls.push({ path, method, role: current.role })
+    if (path === '/api/user') return route.fulfill({ json: { data: current } })
+    if (path === '/api/navigation-menu') return menuAvailable ? route.fulfill({ json: { data: menu } }) : route.fulfill({ status: 503 })
+    if (path === '/api/admin/reports') return route.fulfill({ json: { data: aggregate } })
+    if (path === '/api/admin/users') return route.fulfill({ json: { data: [master, staff, teacher] } })
+    if (path === '/api/admin/catalog/review-queue') return route.fulfill({ json: { data: queue, meta: { current_page: 1, last_page: 1, total: queue.length } } })
+    if (path === '/api/admin/catalog/products/10/review-evidence') return route.fulfill({ json: { data: { metadata: { title: queueItem.title, summary: 'Resumen enviado para evaluación.', authors: queueItem.authors, career_unit: 'Administración de Empresas', production_year: 2025, keywords: ['evaluación'] }, file: { id: 17, original_name: 'version-revisada.pdf', size_bytes: 1000 }, authorization: { access_mode: 'restricted', declaration_version: 'provisional-v1' } } } })
+    if (path === '/api/admin/catalog/products/10/review-evidence/17/download') return route.fulfill({ body: 'fixture', headers: { 'Content-Disposition': 'attachment; filename=version-revisada.pdf' } })
+    if (path === '/api/admin/catalog/products/10/releases/14/review/approve' && method === 'POST') {
+      assert.equal(request.postDataJSON().note, 'Revisión completada')
+      queue = []
+      return route.fulfill({ json: { data: { id: 14, status: 'approved' } } })
+    }
+    if (path === '/api/admin/action-audits') return route.fulfill({ json: { data: { data: [], last_page: 1 }, retention_days: 365 } })
+    if (path === '/api/institutional-settings') return route.fulfill({ json: { data: { version: 1, values: {} } } })
+    if (path === '/api/metrics/page-visits') return route.fulfill({ json: { count: 0 } })
+    return route.fulfill({ status: 403, json: { message: 'No autorizado.' } })
+  })
+
+  const nav = page.locator('.signed-in-sidebar--desktop').getByRole('navigation', { name: 'Navegación de trabajo' })
+  const dashboard = page.getByRole('heading', { name: 'Estado del repositorio' })
+  await page.goto(origin)
+  await dashboard.waitFor()
+  await nav.getByRole('button', { name: 'Informes', exact: true }).waitFor()
+  assert.equal(await nav.getByRole('button').count(), 6)
+  await nav.getByRole('button', { name: 'Campaña de digitalización' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: /Configuración|Respaldos|Noticias|Catálogo|Investigación y extensión/ }).count(), 0)
+  await page.getByRole('button', { name: 'Ver informes' }).click()
+  await page.getByRole('heading', { name: 'Accesos institucionales' }).waitFor()
+  assert.equal(await page.getByText(/Dirección IP|Bitácora de inicios|Exportar CSV/).count(), 0)
+  await nav.getByRole('button', { name: 'Bitácora' }).click()
+  await page.getByRole('heading', { name: 'Bitácora de acciones' }).waitFor()
+  assert.equal(await page.getByLabel('Código de acción (opcional)').count(), 0)
+
+  await nav.getByRole('button', { name: 'Cuentas de usuario' }).click()
+  const teacherRow = page.getByRole('row', { name: /Docente de prueba/ })
+  await teacherRow.waitFor()
+  assert.equal(await page.getByRole('row', { name: /Titular del sistema|Personal de prueba/ }).count(), 0)
+  await teacherRow.getByRole('button', { name: 'Editar' }).click()
+  assert.equal(await page.getByLabel('Correo electrónico', { exact: true }).getAttribute('readonly'), '')
+  assert.equal(await page.getByLabel('Nueva contraseña (opcional)', { exact: true }).count(), 0)
+  await page.getByRole('button', { name: 'Volver al listado' }).click()
+  await page.getByRole('button', { name: 'Crear o continuar cuenta' }).click()
+  assert.deepEqual(await page.getByLabel('Perfil', { exact: true }).locator('option').evaluateAll((options) => options.map((option) => option.value)), ['student', 'teacher'])
+
+  await nav.getByRole('button', { name: 'Revisión editorial' }).click()
+  await page.getByRole('button', { name: 'Ver evidencia' }).click()
+  await page.getByText('Autorización registrada: acceso restringido.').waitFor()
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Descargar documento' }).click()
+  assert.equal((await download).suggestedFilename(), 'version-revisada.pdf')
+  assert.equal(await page.getByRole('button', { name: /Publicar|Retirar|Adjuntar|Enviar a revisión/ }).count(), 0)
+  await page.screenshot({ path: '/tmp/p2-role-review-desktop.png', fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Review evidence should fit the mobile viewport')
+  await page.getByRole('button', { name: 'Apariencia', exact: true }).click()
+  await page.getByText('Noche', { exact: true }).click()
+  await page.getByRole('button', { name: 'Cerrar preferencias de apariencia' }).click()
+  await page.screenshot({ path: '/tmp/p2-role-review-mobile.png', fullPage: true })
+  await page.getByRole('button', { name: 'Abrir menú de trabajo' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Menú de trabajo' })
+  await drawer.getByRole('button', { name: 'Revisión editorial' }).waitFor()
+  assert.equal(await drawer.getByRole('button', { name: /Configuración|Respaldos/ }).count(), 0)
+  await page.keyboard.press('Escape')
+  await page.getByLabel('Observación o nota').fill('Revisión completada')
+  await page.getByRole('button', { name: 'Aprobar' }).click()
+  await page.getByText('El envío quedó aprobado y pendiente de publicación.').waitFor()
+
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  for (const path of ['/research/projects/17', '/extension/records/17', '/admin/backups', '/admin/settings', '/admin/catalog']) {
+    await page.goto(`${origin}${path}`)
+    await dashboard.waitFor()
+  }
+  menuAvailable = false
+  await page.reload()
+  await dashboard.waitFor()
+  assert.equal(await nav.getByRole('button').count(), 3)
+  const staffAllowed = /^\/api\/(?:user|navigation-menu|institutional-settings|metrics\/page-visits|admin\/(?:reports|users|action-audits|catalog\/(?:review-queue|products\/10\/(?:review-evidence(?:\/17\/download)?|releases\/14\/review\/approve))))$/
+  assert.deepEqual(calls.filter(({ path, role }) => role === 'administrative_staff' && !staffAllowed.test(path)), [], 'Staff must not call privileged APIs')
+
+  current = master
+  menuAvailable = true
+  await page.goto(origin)
+  await nav.getByRole('button', { name: 'Configuración', exact: true }).waitFor()
+  await nav.getByRole('button', { name: 'Respaldos', exact: true }).waitFor()
+  await nav.getByRole('button', { name: 'Cuentas de usuario' }).click()
+  const masterRow = page.getByRole('row', { name: /Titular del sistema/ })
+  await masterRow.getByText('Superadministrador').waitFor()
+  assert.equal(await masterRow.getByRole('button').count(), 0)
+  await page.getByRole('button', { name: 'Crear o continuar cuenta' }).click()
+  assert.deepEqual(await page.getByLabel('Perfil', { exact: true }).locator('option').evaluateAll((options) => options.map((option) => option.value)), ['student', 'teacher', 'administrative_staff'])
+  assert.deepEqual(errors, [])
+  console.log('PASS: staff routes, navigation fallback, accounts, aggregate reports, audit, scoped candidate evidence and approval; master account controls; desktop and mobile.')
+} finally {
+  await browser?.close()
+  server.kill()
+}

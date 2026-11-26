@@ -1,0 +1,25 @@
+.governance { min-width: 0; }
+.governance > p { max-width: 75ch; }
+.governance-form { display: grid; gap: 12px; max-width: 70ch; margin-block: 24px 32px; }
+.governance-form h2 { margin-block: 0 8px; }
+.governance-form label, .governance-menu-row > label { display: grid; gap: 8px; }
+.governance :where(button) { justify-self: start; }
+.governance-menu-row { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; padding-block: 24px; border-top: 1px solid var(--line); }
+.governance-menu-row h3 { flex-basis: 100%; margin: 0; }
+.governance-menu-row fieldset { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; border: 1px solid var(--line); }
+.governance .checkbox-label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.governance .checkbox-label input { width: auto; min-height: auto; }
+.governance-backup { padding-block: 24px; border-top: 1px solid var(--line); }
+.governance :where(h2, p, td, summary) { overflow-wrap: anywhere; }
+.governance table { min-width: 600px; }
+.governance summary { cursor: pointer; padding-block: 12px; }
+.governance input, .governance textarea, .governance select { min-width: 0; max-width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--control); color: var(--ink); font: inherit; }
+.governance textarea { resize: vertical; line-height: 1.5; }
+.governance :where(input, textarea, select):focus-visible { border-color: var(--focus); outline: 3px solid color-mix(in srgb, var(--focus) 22%, transparent); outline-offset: 0; }
+.governance .checkbox-label input { min-height: auto; padding: 0; accent-color: var(--navy); }
+.repository-footer { flex-wrap: wrap; }
+.repository-footer > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.repository-footer a { color: var(--navy); text-underline-offset: 3px; }
+.portal-wordmark, .brand-wordmark { min-width: 0; }
+.portal-wordmark span, .brand-wordmark span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .governance-menu-row { display: grid; } .governance-form, .governance-menu-row { width: 100%; } }

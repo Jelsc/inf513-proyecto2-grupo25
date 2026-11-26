@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" role="img" aria-labelledby="title">
+  <title id="title">Investigación de consumidores</title>
+  <rect width="960" height="480" fill="#f2f0e9"/>
+  <path d="M0 0h20v480H0z" fill="#2a3964"/>
+  <path d="M174 118h612M174 240h612M174 362h612" stroke="#d0cec6" stroke-width="2"/>
+  <path d="M254 118v244M480 118v244M706 118v244" stroke="#c5c4bd" stroke-width="2" stroke-dasharray="5 9"/>
+  <circle cx="254" cy="118" r="31" fill="#2a3964"/><circle cx="480" cy="118" r="20" fill="#e2b93b"/><circle cx="706" cy="118" r="27" fill="#cc100c"/>
+  <rect x="222" y="207" width="64" height="64" fill="#e2b93b"/><rect x="451" y="211" width="58" height="58" fill="#cc100c"/><rect x="680" y="204" width="52" height="72" fill="#2a3964"/>
+  <path d="M220 362h68M446 362h68M673 362h67" stroke="#2a3964" stroke-width="12"/>
+  <path d="M254 149v52m0 70v79m226-192v53m0 58v81m226-188v42m0 72v74" stroke="#cc100c" stroke-width="3"/>
+  <path d="M174 420h196" stroke="#cc100c" stroke-width="7"/><path d="M756 420h60" stroke="#e2b93b" stroke-width="7"/>
+</svg>

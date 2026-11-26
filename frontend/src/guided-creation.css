@@ -1,0 +1,33 @@
+/* Creation uses the existing institutional tokens and a task-focused reading column. */
+[hidden] { display: none !important; }
+.guided-form { width: 100%; max-width: 900px; }
+.guided-form fieldset { display: grid; min-width: 0; gap: 16px; margin: 0; padding: 0; border: 0; }
+.guided-form fieldset > label { margin: 0; }
+.guided-form h3, .creation-stage-heading { margin: 8px 0 0; color: var(--navy-dark); font-size: 1.35rem; }
+.creation-help { max-width: 68ch; margin: 0 0 8px; color: var(--muted); line-height: 1.6; }
+.creation-progress { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; padding: 0; list-style: none; }
+.creation-progress li { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+.creation-progress li[aria-current="step"] { border-color: var(--brand-red); color: var(--ink); font-weight: 700; }
+.creation-progress li > span:first-child { font-variant-numeric: tabular-nums; }
+.creation-progress small { font-size: .7rem; }
+.creation-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.creation-actions > .form-actions { display: contents; }
+.creation-actions button { min-height: 44px; margin: 0; line-height: 1.25; }
+.creation-review { display: grid; gap: 0; margin: 0; }
+.creation-review > div { min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.creation-review dt { color: var(--muted); font-size: .85rem; }
+.creation-review dd { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compact-field-group { display: grid; min-width: 0; gap: 16px; margin: 0; padding: 0; border: 0; }
+.compact-field-group legend { margin-bottom: 12px; font-weight: 700; }
+.compact-review { margin-top: 16px; }
+.creation-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.creation-toolbar .primary-button { margin: 0; }
+.catalog-grid:has(> .guided-form), .module-grid:has(> .guided-form), .news-admin-grid:has(> .guided-form), .management-grid:has(> .guided-form) { display: block; }
+.persisted-product-flow { max-width: 1000px; }
+.persisted-product-flow > .product-editorial-panel { display: block; }
+.persisted-product-flow .product-file-form, .persisted-product-flow .product-file-list { margin-block: 20px; }
+@media (max-width: 760px) {
+  .creation-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .creation-progress li { align-items: flex-start; flex-wrap: wrap; padding: 8px; }
+  .creation-actions button { flex: 1 1 140px; }
+}

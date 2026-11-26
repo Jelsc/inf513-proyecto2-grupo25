@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" role="img" aria-labelledby="title">
+  <title id="title">Planificación estratégica</title>
+  <rect width="960" height="480" fill="#f2f0e9"/>
+  <path d="M0 0h960v18H0z" fill="#cc100c"/>
+  <path d="M78 382H882M128 98v284" fill="none" stroke="#c8c7c0" stroke-width="2"/>
+  <path d="M128 305h166l82-84h164l82-82h210" fill="none" stroke="#2a3964" stroke-width="8" stroke-linecap="square"/>
+  <path d="M294 305l82 77 82-77M540 221l82 84 82-84" fill="none" stroke="#cc100c" stroke-width="3"/>
+  <circle cx="128" cy="305" r="17" fill="#cc100c"/><circle cx="376" cy="221" r="17" fill="#e2b93b"/><circle cx="622" cy="139" r="17" fill="#cc100c"/><circle cx="832" cy="139" r="24" fill="#2a3964"/>
+  <path d="M128 337v44M376 253v46M622 171v50M832 171v68" stroke="#9b9b94" stroke-width="2"/>
+  <rect x="98" y="389" width="60" height="12" fill="#2a3964"/><rect x="347" y="310" width="58" height="12" fill="#2a3964"/><rect x="593" y="225" width="58" height="12" fill="#2a3964"/><rect x="793" y="246" width="78" height="12" fill="#cc100c"/>
+  <path d="M78 424h210" stroke="#e2b93b" stroke-width="7"/>
+</svg>

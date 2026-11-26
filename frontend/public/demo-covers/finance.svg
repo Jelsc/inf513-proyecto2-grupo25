@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" role="img" aria-labelledby="title">
+  <title id="title">Finanzas y operaciones</title>
+  <rect width="960" height="480" fill="#f2f0e9"/>
+  <path d="M0 462h960v18H0z" fill="#2a3964"/>
+  <path d="M112 102h736v276H112z" fill="none" stroke="#c8c7c0" stroke-width="2"/>
+  <path d="M112 194h736M112 286h736M296 102v276M480 102v276M664 102v276" stroke="#d0cec6" stroke-width="2"/>
+  <path d="M170 328l80-76 82 30 82-115 82 60 82-35 82 60 82-98" fill="none" stroke="#2a3964" stroke-width="8" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M170 328h406" stroke="#cc100c" stroke-width="5"/>
+  <rect x="156" y="124" width="52" height="14" fill="#e2b93b"/><rect x="340" y="216" width="46" height="14" fill="#cc100c"/><rect x="524" y="124" width="58" height="14" fill="#2a3964"/><rect x="708" y="308" width="68" height="14" fill="#e2b93b"/>
+  <circle cx="250" cy="252" r="12" fill="#cc100c"/><circle cx="414" cy="167" r="12" fill="#e2b93b"/><circle cx="578" cy="227" r="12" fill="#cc100c"/><circle cx="742" cy="154" r="12" fill="#e2b93b"/>
+  <path d="M112 408h218" stroke="#cc100c" stroke-width="7"/>
+</svg>

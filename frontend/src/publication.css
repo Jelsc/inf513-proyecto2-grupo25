@@ -1,0 +1,17 @@
+.publication-lifecycle { grid-column: 1 / -1; min-width: 0; margin-block-start: 24px; padding-block-start: 24px; border-top: 1px solid var(--line); }
+.publication-lifecycle h4 { margin-block: 0 16px; }
+.publication-lifecycle h5 { font-size: 1rem; margin-block: 16px 8px; }
+.publication-lifecycle details { margin-block: 16px; }
+.publication-lifecycle summary { cursor: pointer; font-weight: 600; padding-block: 12px; }
+.publication-form { display: grid; gap: 12px; margin-block: 16px 24px; max-width: 70ch; }
+.publication-form label { display: grid; gap: 8px; }
+.publication-form .primary-file-choice { display: flex; align-items: start; }
+.publication-form button { justify-self: start; }
+.publication-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 16px; }
+.publication-actions label { flex-basis: 100%; display: grid; gap: 8px; }
+.publication-request { padding-block: 16px; border-bottom: 1px solid var(--line); }
+.publication-request dd { margin-inline-start: 0; overflow-wrap: anywhere; }
+.publication-request dt { font-weight: 600; margin-block-start: 8px; }
+.publication-releases p, .publication-request p { overflow-wrap: anywhere; max-width: 70ch; }
+.publication-lifecycle summary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.publication-lifecycle a { color: var(--navy); text-underline-offset: 3px; overflow-wrap: anywhere; }

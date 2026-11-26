@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Isolated responsive viewport fixture</title>
+    <style>
+      html, body { margin: 0; padding: 0; width: max-content; background: #fff; }
+      iframe { display: block; border: 0; height: 900px; }
+    </style>
+  </head>
+  <body>
+    <iframe title="Isolated creation viewport"></iframe>
+    <script type="module">
+      const params = new URLSearchParams(location.search)
+      const frame = document.querySelector('iframe')
+      const width = Number(params.get('width') ?? 390)
+      if (![320, 390, 768, 1440].includes(width)) throw new Error('Unsupported test viewport')
+      frame.style.width = `${width}px`
+      frame.src = `/qa/guided-fixture.html?flow=${encodeURIComponent(params.get('flow') ?? 'product')}&role=${encodeURIComponent(params.get('role') ?? 'teacher')}`
+    </script>
+  </body>
+</html>

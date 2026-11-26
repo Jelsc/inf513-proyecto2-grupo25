@@ -1,0 +1,90 @@
+.campaign-public {
+  width: min(100% - 40px, 720px);
+  margin: 0 auto;
+  padding: 48px 0 64px;
+}
+
+.campaign-public h1,
+.campaign-public h2 {
+  font-family: 'Source Serif 4', Georgia, serif;
+  color: var(--navy-dark);
+}
+
+.campaign-administration .page-heading h1,
+.campaign-portal .portal-header .portal-wordmark span { color: var(--navy-dark); }
+
+.campaign-public h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  margin-block: 0 12px;
+  text-wrap: balance;
+}
+
+.campaign-public h2,
+.campaign-administration h2 { margin-block: 0 8px; }
+
+.campaign-public p,
+.campaign-administration p { max-width: 65ch; overflow-wrap: anywhere; }
+
+.campaign-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--navy-dark);
+}
+
+.campaign-purpose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.campaign-public > .campaign-purpose { margin-block: 32px; }
+
+.campaign-progress {
+  margin-block: 24px;
+  padding: 20px 0;
+  border-block: 1px solid var(--line);
+}
+
+.campaign-progress progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--navy);
+}
+
+.campaign-figures { font-variant-numeric: tabular-nums; }
+.campaign-public .campaign-figures strong { display: inline-block; font-size: 1.375rem; color: var(--ink); }
+.campaign-notice { padding: 16px; background: var(--surface); border: 1px solid var(--line); }
+
+.campaign-form { display: grid; gap: 8px; max-width: 65ch; margin-block: 24px; }
+.campaign-form label { font-weight: 600; }
+.campaign-form p { margin: 0; }
+.campaign-form input { width: min(100%, 16rem); min-height: 44px; }
+.campaign-form textarea { width: 100%; resize: vertical; }
+.campaign-form :is(input, textarea) { font-size: max(16px, 1rem); color: var(--ink); background: var(--control); }
+.campaign-form button { justify-self: start; margin: 8px 0 0; }
+
+:is(.campaign-public, .campaign-administration) :is(.primary-button, .secondary-button, summary) {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+html[data-theme="night"] :is(.campaign-public, .campaign-administration) .secondary-button {
+  color: var(--navy-dark);
+  border-color: var(--navy);
+}
+
+html[data-theme="night"] :is(.campaign-public, .campaign-administration) .campaign-form .primary-button {
+  color: var(--paper);
+  background: var(--brand-red);
+}
+
+.campaign-close summary { width: fit-content; cursor: pointer; padding-block: 10px; }
+.campaign-history { margin-top: 32px; }
+.campaign-history ol { margin: 0 0 16px; padding-left: 20px; }
+.campaign-history li { padding-block: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.campaign-history li small { display: block; color: var(--muted); }
+
+@media (max-width: 760px) {
+  body:has(.campaign-portal) .appearance-controls {
+    position: static;
+    width: auto;
+    max-width: none;
+    margin: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
