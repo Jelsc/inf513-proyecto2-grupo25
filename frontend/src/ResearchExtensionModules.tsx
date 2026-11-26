@@ -4,6 +4,11 @@ import { api } from './api'
 import { Pagination } from './Pagination'
 import { GuidedForm } from './GuidedForm'
 import { CompactReviewForm } from './CompactReviewForm'
+import { formatCalendarDate } from './repository-dates'
+
+function formatPeriod(start: string | null, end: string | null) {
+  return `${start ? formatCalendarDate(start) : 'Sin fecha de inicio'} — ${end ? formatCalendarDate(end) : 'En curso'}`
+}
 
 type ModuleIdentity = { id: number; role: 'administrator' | 'teacher' | 'student' }
 type ResearchLine = { id: number; name: string; is_active: boolean }
@@ -271,7 +276,7 @@ export function ResearchExtensionModules({ identity, detailRoute }: { identity: 
         <h1 id="module-detail-title">{detail.title}</h1>
         <dl className="public-metadata"><div><dt>Responsabilidad</dt><dd>{administrator ? 'Administración' : 'Espacio de autoría'}</dd></div>{detailRoute.startsWith('/research/projects/') ? <div><dt>Línea de investigación</dt><dd>{(detail as ResearchProject).research_line.name}</dd></div> : <div><dt>Tipo de actividad</dt><dd>{(detail as ExtensionRecord).type.name}</dd></div>}
           {('organization_name' in detail) && detail.organization_name && <div><dt>Organización contraparte</dt><dd>{detail.organization_name}</dd></div>}
-          {(detail.start_date || detail.end_date) && <div><dt>Período</dt><dd>{detail.start_date ?? 'Sin fecha de inicio'} — {detail.end_date ?? 'En curso'}</dd></div>}
+          {(detail.start_date || detail.end_date) && <div><dt>Período</dt><dd>{formatPeriod(detail.start_date, detail.end_date)}</dd></div>}
         </dl>
         <section className="public-description"><h2>Descripción</h2><p>{detail.summary}</p></section>
         <section className="public-description"><h2>{detailRoute.startsWith('/research/projects/') ? 'Investigadores' : 'Participantes'}</h2><ul>{(detailRoute.startsWith('/research/projects/') ? (detail as ResearchProject).researchers : (detail as ExtensionRecord).participants).map((person) => <li key={person.id}>{person.name}</li>)}</ul></section>
@@ -309,7 +314,7 @@ export function ResearchExtensionModules({ identity, detailRoute }: { identity: 
       <section className="module-list" aria-labelledby="research-list-heading" hidden={editorOpen}>
         <div className="module-list-heading"><div><h2 id="research-list-heading">Proyectos de investigación</h2><p className="muted">{administrator ? 'Administrás todos los proyectos.' : 'Solo vos podés modificar tus proyectos.'}</p></div><span className="count">{projectMeta.total} {projectMeta.total === 1 ? 'proyecto' : 'proyectos'}</span></div>
         {projectLoading ? <p className="module-state" role="status" aria-busy="true">Cargando proyectos…</p> : projects.length === 0 ? <p className="module-state" role="status">Todavía no hay proyectos de investigación registrados.</p> : <ul className="module-records">{projects.map((project) => <li className="module-record" key={project.id}>
-          <div><span className="module-status">Borrador</span><h3>{project.title}</h3><p className="module-meta">{project.research_line.name} · {project.researchers.map((researcher) => researcher.name).join(' · ')}</p><p>{project.summary}</p>{project.products.length > 0 && <p className="module-meta">Productos: {project.products.map((product) => product.code).join(' · ')}</p>}{(project.start_date || project.end_date) && <p className="module-meta">{project.start_date ?? 'Sin fecha de inicio'} — {project.end_date ?? 'En curso'}</p>}</div>
+          <div><span className="module-status">Borrador</span><h3>{project.title}</h3><p className="module-meta">{project.research_line.name} · {project.researchers.map((researcher) => researcher.name).join(' · ')}</p><p>{project.summary}</p>{project.products.length > 0 && <p className="module-meta">Productos: {project.products.map((product) => product.code).join(' · ')}</p>}{(project.start_date || project.end_date) && <p className="module-meta">{formatPeriod(project.start_date, project.end_date)}</p>}</div>
           <div className="module-record-actions"><a className="text-button" href={`/research/projects/${project.id}`}>Ver detalle</a>{(administrator || project.owner_id === identity.id) && <button className="text-button" type="button" onClick={() => { setEditingProject(project); setEditorOpen(true) }}>Editar</button>}</div>
         </li>)}</ul>}
          <Pagination className="module-pagination" label="Páginas de proyectos" page={projectMeta.current_page} lastPage={projectMeta.last_page} busy={projectLoading} onPageChange={(page) => { setProjectLoading(true); setProjectPageRequest({ page }) }} />
@@ -336,7 +341,7 @@ export function ResearchExtensionModules({ identity, detailRoute }: { identity: 
       <section className="module-list" aria-labelledby="extension-list-heading" hidden={editorOpen}>
         <div className="module-list-heading"><div><h2 id="extension-list-heading">Extensión y vinculación</h2><p className="muted">Convenios, pasantías, consultorías, proyectos y actividades.</p></div><span className="count">{activityMeta.total} {activityMeta.total === 1 ? 'registro' : 'registros'}</span></div>
         {activityLoading ? <p className="module-state" role="status" aria-busy="true">Cargando actividades…</p> : activities.length === 0 ? <p className="module-state" role="status">Todavía no hay actividades registradas.</p> : <ul className="module-records">{activities.map((record) => <li className="module-record" key={record.id}>
-          <div><span className="module-status">Borrador</span><h3>{record.title}</h3><p className="module-meta">{record.type.name}{record.organization_name ? ` · ${record.organization_name}` : ''}</p>{record.participants.length > 0 && <p className="module-meta">{record.participants.map((participant) => participant.name).join(' · ')}</p>}<p>{record.summary}</p>{(record.start_date || record.end_date) && <p className="module-meta">{record.start_date ?? 'Sin fecha de inicio'} — {record.end_date ?? 'En curso'}</p>}</div>
+          <div><span className="module-status">Borrador</span><h3>{record.title}</h3><p className="module-meta">{record.type.name}{record.organization_name ? ` · ${record.organization_name}` : ''}</p>{record.participants.length > 0 && <p className="module-meta">{record.participants.map((participant) => participant.name).join(' · ')}</p>}<p>{record.summary}</p>{(record.start_date || record.end_date) && <p className="module-meta">{formatPeriod(record.start_date, record.end_date)}</p>}</div>
           <div className="module-record-actions"><a className="text-button" href={`/extension/records/${record.id}`}>Ver detalle</a>{(administrator || record.owner_id === identity.id) && <button className="text-button" type="button" onClick={() => { setEditingActivity(record); setEditorOpen(true) }}>Editar</button>}</div>
         </li>)}</ul>}
          <Pagination className="module-pagination" label="Páginas de actividades" page={activityMeta.current_page} lastPage={activityMeta.last_page} busy={activityLoading} onPageChange={(page) => { setActivityLoading(true); setActivityPageRequest({ page }) }} />

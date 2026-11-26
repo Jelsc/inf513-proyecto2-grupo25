@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\ActionAuditService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -37,6 +38,26 @@ class GovernanceTest extends TestCase
         });
         $this->actingAs($admin)->postJson('/api/admin/users', ['name' => 'Uncommitted', 'email' => 'rollback@example.test', 'role' => 'teacher', 'password' => 'Secret-Password123!'])->assertServerError();
         $this->assertDatabaseMissing('users', ['email' => 'rollback@example.test']);
+    }
+
+    public function test_audit_date_filters_use_local_days_without_shifting_stored_instants(): void
+    {
+        config(['app.display_timezone' => 'America/La_Paz']);
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $audit = app(ActionAuditService::class);
+
+        foreach (['2026-01-01 03:59:59', '2026-01-01 04:00:00', '2026-01-02 03:59:59', '2026-01-02 04:00:00'] as $instant) {
+            $this->travelTo(Carbon::parse($instant, 'UTC'), function () use ($audit, $admin): void {
+                $audit->record('test.local-day', 'test', 1, actor: $admin->id);
+            });
+        }
+
+        $this->assertDatabaseHas('action_audits', ['created_at' => '2026-01-01 04:00:00']);
+        $this->actingAs($admin)->getJson('/api/admin/action-audits?action=test.local-day&from=2026-01-01&to=2026-01-01')
+            ->assertOk()
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.data.0.created_at', '2026-01-02T03:59:59.000000Z')
+            ->assertJsonPath('data.data.1.created_at', '2026-01-01T04:00:00.000000Z');
     }
 
     public function test_audit_is_append_only_in_database(): void

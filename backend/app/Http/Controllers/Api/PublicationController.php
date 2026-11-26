@@ -91,7 +91,7 @@ class PublicationController extends Controller
     {
         $rules = [
             'title' => ['sometimes', 'required', 'string', 'max:255'], 'summary' => ['sometimes', 'required', 'string', 'max:5000'],
-            'career_unit' => ['sometimes', 'required', 'string', 'max:200'], 'production_year' => ['sometimes', 'required', 'integer', 'min:1900', 'max:'.now()->year],
+            'career_unit' => ['sometimes', 'required', 'string', 'max:200'], 'production_year' => ['sometimes', 'required', 'integer', 'min:1900', 'max:'.now(config('app.display_timezone'))->year],
             'authors' => ['sometimes', 'required', 'array', 'min:1', 'max:20'], 'authors.*' => ['required', 'string', 'max:200', 'distinct:ignore_case'],
             'keywords' => ['sometimes', 'required', 'array', 'min:1', 'max:30'], 'keywords.*' => ['required', 'string', 'max:80', 'distinct:ignore_case'],
         ];

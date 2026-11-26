@@ -6,6 +6,7 @@ import { Pagination } from './Pagination'
 import { RepositoryFooter } from './RepositoryFooter'
 import { getDemoNewsCover, getDemoProductCover } from './demo-covers'
 import { PublicNavigation } from './RepositoryNavigation'
+import { formatTimestampDate } from './repository-dates'
 
 export type NewsItem = {
   id: number
@@ -46,7 +47,7 @@ const emptySearch: SearchParams = { search: '', year: '', product_type_id: '', r
 
 function formatDate(value: string | null) {
   if (!value) return ''
-  return new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(new Date(value))
+  return formatTimestampDate(value, 'long')
 }
 
 export function PublicPortal({ onLogin, searchOnly = false }: { onLogin: () => void; searchOnly?: boolean }) {

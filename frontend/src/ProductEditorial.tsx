@@ -4,6 +4,7 @@ import { api } from './api'
 import { PublicationLifecycle } from './PublicationLifecycle'
 import { documentAccept, documentMaxBytes } from './document-upload'
 import { Pagination } from './Pagination'
+import { formatTimestamp } from './repository-dates'
 import type { CatalogIdentity, CatalogProduct, ProductFile, ProductHistoryEvent, ProductStatus, StaffIdentity } from './catalog-types'
 
 type EditorialProps = { product: CatalogProduct; identity: CatalogIdentity; onChanged: () => void; mode?: 'full' | 'documents' | 'review'; onBusyChange?: (busy: boolean) => void }
@@ -19,7 +20,7 @@ const statusLabel: Record<ProductStatus, string> = {
 }
 
 function formatDate(value: string | null) {
-  return value ? new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
+  return value ? formatTimestamp(value) : '—'
 }
 
 function fileSize(size: number) {

@@ -35,6 +35,7 @@ try {
     if (path === '/api/user') return route.fulfill({ json: { data: current } })
     if (path === '/api/navigation-menu') return menuAvailable ? route.fulfill({ json: { data: menu } }) : route.fulfill({ status: 503 })
     if (path === '/api/admin/reports') return route.fulfill({ json: { data: aggregate } })
+    if (path === '/api/admin/news' && method === 'GET') return route.fulfill({ json: { data: [] } })
     if (path === '/api/admin/users') return route.fulfill({ json: { data: [master, staff, teacher] } })
     if (path === '/api/admin/catalog/review-queue') return route.fulfill({ json: { data: queue, meta: { current_page: 1, last_page: 1, total: queue.length } } })
     if (path === '/api/admin/catalog/products/10/review-evidence') return route.fulfill({ json: { data: { metadata: { title: queueItem.title, summary: 'Resumen enviado para evaluación.', authors: queueItem.authors, career_unit: 'Administración de Empresas', production_year: 2025, keywords: ['evaluación'] }, file: { id: 17, original_name: 'version-revisada.pdf', size_bytes: 1000 }, authorization: { access_mode: 'restricted', declaration_version: 'provisional-v1' } } } })
@@ -55,9 +56,14 @@ try {
   await page.goto(origin)
   await dashboard.waitFor()
   await nav.getByRole('button', { name: 'Informes', exact: true }).waitFor()
-  assert.equal(await nav.getByRole('button').count(), 6)
+  assert.equal(await nav.getByRole('button').count(), 7)
   await nav.getByRole('button', { name: 'Campaña de digitalización' }).waitFor()
-  assert.equal(await page.getByRole('button', { name: /Configuración|Respaldos|Noticias|Catálogo|Investigación y extensión/ }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /Configuración|Respaldos|Catálogo|Investigación y extensión/ }).count(), 0)
+  const newsResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/news' && response.ok())
+  await nav.getByRole('button', { name: 'Noticias', exact: true }).click()
+  await page.getByRole('heading', { name: 'Noticias', exact: true }).waitFor()
+  await newsResponse
+  await nav.getByRole('button', { name: 'Panel general', exact: true }).click()
   await page.getByRole('button', { name: 'Ver informes' }).click()
   await page.getByRole('heading', { name: 'Accesos institucionales' }).waitFor()
   assert.equal(await page.getByText(/Dirección IP|Bitácora de inicios|Exportar CSV/).count(), 0)
@@ -108,7 +114,7 @@ try {
   await page.reload()
   await dashboard.waitFor()
   assert.equal(await nav.getByRole('button').count(), 3)
-  const staffAllowed = /^\/api\/(?:user|navigation-menu|institutional-settings|metrics\/page-visits|admin\/(?:reports|users|action-audits|catalog\/(?:review-queue|products\/10\/(?:review-evidence(?:\/17\/download)?|releases\/14\/review\/approve))))$/
+  const staffAllowed = /^\/api\/(?:user|navigation-menu|institutional-settings|metrics\/page-visits|admin\/(?:news|reports|users|action-audits|catalog\/(?:review-queue|products\/10\/(?:review-evidence(?:\/17\/download)?|releases\/14\/review\/approve))))$/
   assert.deepEqual(calls.filter(({ path, role }) => role === 'administrative_staff' && !staffAllowed.test(path)), [], 'Staff must not call privileged APIs')
 
   current = master
@@ -123,7 +129,7 @@ try {
   await page.getByRole('button', { name: 'Crear o continuar cuenta' }).click()
   assert.deepEqual(await page.getByLabel('Perfil', { exact: true }).locator('option').evaluateAll((options) => options.map((option) => option.value)), ['student', 'teacher', 'administrative_staff'])
   assert.deepEqual(errors, [])
-  console.log('PASS: staff routes, navigation fallback, accounts, aggregate reports, audit, scoped candidate evidence and approval; master account controls; desktop and mobile.')
+  console.log('PASS: staff routes, news, navigation fallback, accounts, aggregate reports, audit, scoped candidate evidence and approval; master account controls; desktop and mobile.')
 } finally {
   await browser?.close()
   server.kill()

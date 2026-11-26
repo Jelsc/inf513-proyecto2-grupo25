@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
-
-const currentYear = new Date().getFullYear()
+import { currentRepositoryYear } from './repository-dates'
 type Options = { product_types: { id: number; name: string }[]; research_lines: { id: number; name: string }[] }
 
 export function ProductCsvExport() {
@@ -39,7 +38,7 @@ export function ProductCsvExport() {
     <h2>Exportar productos a CSV</h2><p>Exportación administrativa sin direcciones IP ni datos de acceso.</p>
     {error && <p className="alert" role="alert">{error}</p>}
     <form className="catalog-filters" onSubmit={download}>
-      <label>Año<input name="year" type="number" min={1900} max={currentYear} /></label>
+      <label>Año<input name="year" type="number" min={1900} max={currentRepositoryYear()} /></label>
       <label>Tipo de producto<select name="product_type_id" disabled={!options}><option value="">Todos los tipos</option>{options?.product_types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Línea de investigación<select name="research_line_id" disabled={!options}><option value="">Todas las líneas</option>{options?.research_lines.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Estado<select name="status"><option value="">Todos</option>{Object.entries({ draft: 'Borrador', in_review: 'En revisión', observed: 'Observado', rejected: 'Rechazado', approved: 'Aprobado', published: 'Publicado', withdrawn: 'Retirado' }).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>

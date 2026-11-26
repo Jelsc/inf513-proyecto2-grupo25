@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from './api'
 import { administrationEndpoint, formatCampaignAmount, parseCampaignAmount, type Campaign } from './donation-campaign'
+import { formatTimestamp } from './repository-dates'
 import './donation-campaign.css'
 
 type AdministrativeCampaign = Campaign & { version: number; read_only: boolean }
 type GoalEntry = { id: number; actor_id: number | null; created_at: string; old_goal_minor: number; new_goal_minor: number }
 type GoalHistory = { entries: GoalEntry[]; page: number; has_more: boolean }
 const statuses = { draft: 'Borrador', published: 'Publicada', closed: 'Cerrada' }
-const dateFormat = new Intl.DateTimeFormat('es-BO', { dateStyle: 'medium', timeStyle: 'short' })
 
 export function DonationCampaignAdministration() {
   const [campaign, setCampaign] = useState<AdministrativeCampaign | null>(null)
@@ -114,7 +114,7 @@ export function DonationCampaignAdministration() {
       <section className="campaign-history" aria-labelledby="campaign-history-title" aria-busy={historyLoading}>
         <h2 id="campaign-history-title">Historial de cambios de meta</h2>
         {historyLoading ? <p role="status">Cargando historial…</p> : historyFailed ? <p className="alert" role="alert">No se pudo cargar el historial.</p> : history?.entries.length
-          ? <ol>{history.entries.map((entry) => <li key={entry.id}><strong className="campaign-figures">De {formatCampaignAmount(entry.old_goal_minor)} a {formatCampaignAmount(entry.new_goal_minor)}</strong><small><time dateTime={entry.created_at}>{dateFormat.format(new Date(entry.created_at))}</time> · {entry.actor_id === null ? 'Sin cuenta identificada' : `Cuenta n.º ${entry.actor_id}`}</small></li>)}</ol>
+          ? <ol>{history.entries.map((entry) => <li key={entry.id}><strong className="campaign-figures">De {formatCampaignAmount(entry.old_goal_minor)} a {formatCampaignAmount(entry.new_goal_minor)}</strong><small><time dateTime={entry.created_at}>{formatTimestamp(entry.created_at)}</time> · {entry.actor_id === null ? 'Sin cuenta identificada' : `Cuenta n.º ${entry.actor_id}`}</small></li>)}</ol>
           : <p>Todavía no hay cambios de meta posteriores a la publicación.</p>}
         {history && (page > 1 || history.has_more) && <nav className="form-actions" aria-label="Páginas del historial">
           <button type="button" className="secondary-button" disabled={historyLoading || page === 1} onClick={() => { setHistoryLoading(true); setPage(page - 1) }}>Anterior</button>

@@ -20,13 +20,14 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file:
-      - path: .env
+      - path: backend/.env
         required: false
     environment:
       APP_NAME: ${APP_NAME:-AcademicRepository}
       APP_ENV: ${APP_ENV:-local}
       APP_DEBUG: ${APP_DEBUG:-true}
       APP_URL: ${APP_URL:-http://localhost:8081}
+      APP_DISPLAY_TIMEZONE: ${APP_DISPLAY_TIMEZONE:-America/La_Paz}
       SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-localhost:8081,127.0.0.1:8081}
       LOG_CHANNEL: stderr
       DB_CONNECTION: pgsql
@@ -52,6 +53,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     restart: unless-stopped
+    environment:
+      API_PROXY_TARGET: http://api:8000
+      VITE_APP_LOCALE: ${FRONTEND_LOCALE:-es-BO}
+      VITE_APP_TIMEZONE: ${APP_DISPLAY_TIMEZONE:-America/La_Paz}
     ports:
       - "${FRONTEND_PORT:-8081}:5173"
     depends_on:

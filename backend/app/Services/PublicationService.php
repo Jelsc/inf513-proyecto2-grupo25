@@ -12,6 +12,7 @@ use App\Models\SubjectArea;
 use App\Models\User;
 use App\Repositories\AcademicProductRepository;
 use App\Repositories\PublicationRepository;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class PublicationService
@@ -30,7 +31,10 @@ class PublicationService
         return [
             'releases' => ProductRelease::query()->where('academic_product_id', $product->id)->orderByDesc('number')->get(),
             'requests' => PublicationRequest::query()->where('academic_product_id', $product->id)->orderByDesc('id')->get(),
-            'authorizations' => DB::table('publication_authorizations')->where('academic_product_id', $product->id)->orderByDesc('id')->get(),
+            'authorizations' => DB::table('publication_authorizations')->where('academic_product_id', $product->id)->orderByDesc('id')->get()
+                ->each(function (object $entry): void {
+                    $entry->created_at = Carbon::parse($entry->created_at, 'UTC')->toISOString();
+                }),
             'events' => DB::table('release_review_events')->whereIn('release_id', ProductRelease::query()->where('academic_product_id', $product->id)->select('id'))->orderBy('id')->get(),
             'declaration' => config('publication.declaration'),
             'declaration_version' => config('publication.declaration_version'),

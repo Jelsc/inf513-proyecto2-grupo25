@@ -9,7 +9,7 @@ class NavigationMenuService
 {
     public const ROUTES = ['portal', 'news-admin', 'catalog', 'research-extension', 'users', 'reports', 'audit', 'backups', 'settings'];
 
-    private const STAFF_ROUTES = ['portal', 'users', 'reports', 'audit'];
+    private const STAFF_ROUTES = ['portal', 'news-admin', 'users', 'reports', 'audit'];
 
     public function forRole(?User $user): array
     {

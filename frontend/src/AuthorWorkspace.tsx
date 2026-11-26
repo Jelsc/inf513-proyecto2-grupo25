@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { CatalogIdentity, CatalogProduct } from './catalog-types'
+import { formatTimestampDate } from './repository-dates'
 
 type PageMeta = { total: number }
 type ResearchProject = { id: number; title: string }
@@ -32,7 +33,7 @@ export function AuthorWorkspace({ identity, onCatalog, onCreate, onResearch }: {
       {count('observed') > 0 && <section className="dashboard-attention"><span className="dashboard-attention-icon" aria-hidden="true">!</span><div><span>Requiere su atención</span><h2>Hay productos con observaciones editoriales</h2><p>Revise sus productos para consultar las indicaciones.</p></div><button type="button" className="secondary-button" onClick={onCatalog}>Revisar productos →</button></section>}
       <div className="author-summary"><div><strong>{data.total}</strong><span>Productos propios</span><small>Datos del catálogo</small></div><div><strong>{count('in_review')}</strong><span>En revisión</span><small>Hasta 50 registros cargados</small></div><div><strong>{count('observed')}</strong><span>Observados</span><small>Hasta 50 registros cargados</small></div><div><strong>{count('published')}</strong><span>Publicados</span><small>Hasta 50 registros cargados</small></div></div>
       <div className="author-workspace-grid"><section className="dashboard-panel"><div className="dashboard-panel-head"><div><p className="eyebrow">Actividad reciente</p><h2>Mis productos</h2></div><button type="button" className="text-button" onClick={onCatalog}>Ver todos →</button></div>
-        {recent.length ? <div className="dashboard-rows">{recent.map((product) => <div className="dashboard-row" key={product.id}><p><strong>{product.title}</strong><small>{product.code} · {new Date(product.updated_at).toLocaleDateString('es')}</small></p><span className={`catalog-status ${product.status}`}>{labels[product.status]}</span></div>)}</div> : <p className="dashboard-empty">Todavía no hay productos académicos asociados a su cuenta.</p>}
+        {recent.length ? <div className="dashboard-rows">{recent.map((product) => <div className="dashboard-row" key={product.id}><p><strong>{product.title}</strong><small>{product.code} · {formatTimestampDate(product.updated_at)}</small></p><span className={`catalog-status ${product.status}`}>{labels[product.status]}</span></div>)}</div> : <p className="dashboard-empty">Todavía no hay productos académicos asociados a su cuenta.</p>}
       </section><section className="dashboard-panel dashboard-author-activity"><div className="dashboard-panel-head"><div><p className="eyebrow">Trazabilidad</p><h2>Actividad editorial</h2></div></div><p className="dashboard-empty">El historial editorial se consulta en cada producto.</p><button type="button" className="text-button" onClick={onCatalog}>Ir a mis productos →</button><div className="dashboard-related"><h3>Investigación y vinculación</h3><p>{data.researchTotal} proyectos · {data.extensionTotal} actividades</p><button type="button" className="text-button" onClick={onResearch}>Abrir registros →</button></div></section></div>
     </>}
   </section>

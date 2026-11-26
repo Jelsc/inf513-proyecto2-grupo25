@@ -106,7 +106,8 @@ class DonationCampaignTest extends TestCase
             return $row !== null && (int) $row->amount_minor === 1050 && $request->url() === self::STRIPE
                 && $request['success_url'] === 'http://localhost:8081/campana?stripe=return'
                 && $request['cancel_url'] === 'http://localhost:8081/campana?stripe=cancel'
-                && $request['payment_method_types'] === ['card'] && $request['mode'] === 'payment'
+                && $request['allowed_payment_method_types'] === ['card']
+                && ! array_key_exists('payment_method_types', $request->data()) && $request['mode'] === 'payment'
                 && $request['ui_mode'] === 'hosted_page' && $request['adaptive_pricing']['enabled'] === 'false'
                 && $request['line_items'][0]['price_data']['currency'] === 'usd'
                 && (int) $request['line_items'][0]['price_data']['unit_amount'] === 1050
@@ -115,6 +116,47 @@ class DonationCampaignTest extends TestCase
         $this->getJson(self::PUBLIC.'?stripe=return')->assertJsonPath('data.confirmed_minor', 0)
             ->assertJsonMissingPath('data.stripe_session_id');
         $this->assertDatabaseCount('campaign_donations', 2);
+    }
+
+    public function test_checkout_accepts_the_additional_stripe_hosted_path(): void
+    {
+        $this->enableStripe();
+        $this->publish();
+        $url = 'https://checkout.stripe.com/g/pay/cs_test_Fixture1#fixture';
+        $this->fakeStripe(['url' => $url]);
+
+        $this->postJson(self::PUBLIC.'/checkout', ['amount_minor' => 5000])
+            ->assertCreated()->assertExactJson(['checkout_url' => $url]);
+        $this->assertDatabaseHas('campaign_donations', [
+            'amount_minor' => 5000,
+            'stripe_session_id' => 'cs_test_Fixture1',
+            'confirmed_at' => null,
+        ]);
+    }
+
+    public function test_checkout_rejects_hosted_urls_outside_the_exact_session_paths(): void
+    {
+        $this->enableStripe();
+        $this->publish();
+
+        foreach ([
+            'https://checkout.stripe.com.example.test/g/pay/cs_test_Fixture1',
+            'https://checkout.stripe.com/g/pay/cs_test_Fixture2',
+            'https://checkout.stripe.com/x/pay/cs_test_Fixture1',
+            'https://checkout.stripe.com/g/pay/../pay/cs_test_Fixture1',
+            'https://checkout.stripe.com/g/pay/cs_test_Fixture1%2F',
+            'http://checkout.stripe.com/g/pay/cs_test_Fixture1',
+            'https://user@checkout.stripe.com/g/pay/cs_test_Fixture1',
+            'https://checkout.stripe.com:443/g/pay/cs_test_Fixture1',
+            'https://checkout.stripe.com/g/pay/cs_test_Fixture1?next=example',
+        ] as $url) {
+            $this->travel(1)->minutes();
+            $this->fakeStripe(['url' => $url]);
+            $this->postJson(self::PUBLIC.'/checkout', ['amount_minor' => 5000])
+                ->assertServiceUnavailable()->assertJsonMissingPath('checkout_url');
+        }
+
+        $this->assertDatabaseMissing('campaign_donations', ['stripe_session_id' => 'cs_test_Fixture1']);
     }
 
     public function test_config_and_provider_failures_return_no_link_or_confirmation(): void

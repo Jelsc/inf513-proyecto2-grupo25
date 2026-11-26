@@ -59,13 +59,15 @@ return [
     | Application Timezone
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the default timezone for your application, which
-    | will be used by the PHP date and date-time functions. The timezone
-    | is set to "UTC" by default as it is suitable for most use cases.
+    | Eloquent and query bindings use the PHP default timezone for timestamps
+    | stored without an offset. Keep it in UTC and use the display timezone
+    | for user-facing calendar rules and presentation.
     |
     */
 
     'timezone' => 'UTC',
+
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'America/La_Paz'),
 
     /*
     |--------------------------------------------------------------------------
@@ -78,9 +80,9 @@ return [
     |
     */
 
-    'locale' => 'es',
+    'locale' => env('APP_LOCALE', 'es'),
 
-    'fallback_locale' => 'es',
+    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'es'),
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

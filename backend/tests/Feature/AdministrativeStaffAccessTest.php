@@ -119,14 +119,14 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->getJson("/api/admin/backups/$backup/history")->assertOk();
 
         $menu = $this->actingAs($staff)->getJson('/api/navigation-menu')->assertOk();
-        $this->assertEqualsCanonicalizing(['portal', 'users', 'reports', 'audit'], array_column($menu->json('data'), 'route_key'));
+        $this->assertEqualsCanonicalizing(['portal', 'news-admin', 'users', 'reports', 'audit'], array_column($menu->json('data'), 'route_key'));
         $this->getJson('/api/institutional-settings')->assertOk();
         foreach ([
             ['GET', '/api/admin/navigation'], ['PATCH', "/api/admin/navigation/{$navigation->id}"],
             ['GET', '/api/admin/institutional-settings'], ['PATCH', '/api/admin/institutional-settings'],
             ['POST', '/api/admin/reauthenticate'], ['GET', '/api/admin/backups'], ['POST', '/api/admin/backups'],
             ['GET', "/api/admin/backups/$backup/history"], ['GET', "/api/admin/backups/$backup/download"], ['POST', "/api/admin/backups/$backup/restore"],
-            ['GET', '/api/admin/news'], ['POST', '/api/admin/news'], ['GET', '/api/admin/catalog/taxonomies/product-types'],
+            ['GET', '/api/admin/catalog/taxonomies/product-types'],
             ['POST', '/api/admin/catalog/taxonomies/product-types'], ['GET', '/api/admin/extension/types'],
             ['GET', '/api/admin/login-events'], ['GET', '/api/admin/reports/products.csv'],
             ['GET', '/api/catalog/products'], ['GET', '/api/catalog/taxonomies'], ['POST', '/api/catalog/products'],

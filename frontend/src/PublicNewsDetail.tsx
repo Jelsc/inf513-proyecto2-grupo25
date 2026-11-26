@@ -4,6 +4,7 @@ import { RepositoryFooter } from './RepositoryFooter'
 import { GuestNavigation } from './RepositoryNavigation'
 import { InstitutionalBrand } from './InstitutionalContext'
 import { getDemoNewsCover } from './demo-covers'
+import { formatTimestampDate } from './repository-dates'
 
 type NewsItem = { title: string; slug: string; summary: string; body: string; published_at: string | null }
 
@@ -29,7 +30,7 @@ export function PublicNewsDetail({ slug }: { slug: string }) {
       <a className="public-back-link" href="/#news-heading">Volver a noticias</a>
       {loading ? <p className="portal-state" role="status" aria-busy="true">Cargando noticia…</p> : error || !news ? <section className="public-not-found"><h1>Noticia no disponible</h1><p>{error || 'La noticia solicitada no existe o ya no está publicada.'}</p><a className="primary-button" href="/">Volver al portal</a></section> : <>
         {getDemoNewsCover(news.slug) && <img className="demo-cover demo-cover--news-detail" src={getDemoNewsCover(news.slug)?.src} alt={getDemoNewsCover(news.slug)?.alt ?? ''} />}
-        <p className="news-date">{news.published_at ? new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(new Date(news.published_at)) : ''}</p>
+        <p className="news-date">{news.published_at ? formatTimestampDate(news.published_at, 'long') : ''}</p>
         <h1>{news.title}</h1><p className="news-summary">{news.summary}</p><div className="news-body">{news.body}</div>
       </>}
     </article>

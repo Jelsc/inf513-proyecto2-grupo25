@@ -35,7 +35,7 @@ class StripeTestCheckout
                 ->post(self::SESSION_URL, [
                     'ui_mode' => 'hosted_page',
                     'mode' => 'payment',
-                    'payment_method_types' => ['card'],
+                    'allowed_payment_method_types' => ['card'],
                     'adaptive_pricing' => ['enabled' => 'false'],
                     'locale' => 'es',
                     'submit_type' => 'donate',
@@ -71,7 +71,10 @@ class StripeTestCheckout
     private function hostedUrl(mixed $url, string $id): bool
     {
         return is_string($url) && filter_var($url, FILTER_VALIDATE_URL)
-            && explode('#', $url, 2)[0] === 'https://checkout.stripe.com/c/pay/'.$id;
+            && in_array(explode('#', $url, 2)[0], [
+                'https://checkout.stripe.com/c/pay/'.$id,
+                'https://checkout.stripe.com/g/pay/'.$id,
+            ], true);
     }
 
     public function verifiedEvent(string $body, string $header): array

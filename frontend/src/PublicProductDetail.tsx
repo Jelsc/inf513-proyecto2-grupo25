@@ -4,6 +4,7 @@ import { RepositoryFooter } from './RepositoryFooter'
 import { GuestNavigation } from './RepositoryNavigation'
 import { InstitutionalBrand } from './InstitutionalContext'
 import { getDemoProductCover } from './demo-covers'
+import { formatTimestampDate } from './repository-dates'
 
 type PublicProduct = {
   code: string
@@ -52,7 +53,7 @@ export function PublicProductDetail({ code, onLogin }: { code: string; onLogin: 
               <div><dt>Carrera o unidad</dt><dd>{product.career_unit}</dd></div>
               {product.research_line && <div><dt>Línea de investigación</dt><dd>{product.research_line.name}</dd></div>}
               {product.subject_area && <div><dt>Área temática</dt><dd>{product.subject_area.name}</dd></div>}
-              {product.published_at && <div><dt>Publicado</dt><dd>{new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(new Date(product.published_at))}</dd></div>}
+              {product.published_at && <div><dt>Publicado</dt><dd>{formatTimestampDate(product.published_at, 'long')}</dd></div>}
             </dl>
             <section className="public-description"><h2>Resumen</h2><p>{product.summary}</p></section>
             {product.keywords.length > 0 && <section className="public-description"><h2>Palabras clave</h2><ul className="portal-keywords">{product.keywords.map((keyword) => <li key={keyword}>{keyword}</li>)}</ul></section>}

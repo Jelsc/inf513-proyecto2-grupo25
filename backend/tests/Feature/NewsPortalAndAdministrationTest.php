@@ -67,23 +67,31 @@ class NewsPortalAndAdministrationTest extends TestCase
             ->assertJsonPath('data.news.0.title', 'Taller de extensión');
     }
 
-    public function test_only_administrators_can_manage_news(): void
+    public function test_visitors_members_and_inactive_staff_cannot_manage_news(): void
     {
         $this->getJson('/api/admin/news')->assertUnauthorized();
-        $teacher = User::factory()->create(['role' => 'teacher']);
-        $this->actingAs($teacher)->getJson('/api/admin/news')->assertForbidden();
-        $this->actingAs($teacher)->postJson('/api/admin/news', [
-            'title' => 'Sin permiso', 'summary' => 'Resumen', 'body' => 'Contenido',
-        ])->assertForbidden();
+        $news = News::query()->create([
+            'title' => 'Draft announcement', 'slug' => 'draft-announcement',
+            'summary' => 'Draft summary', 'body' => 'Draft body', 'status' => 'draft',
+        ]);
+        foreach (User::MEMBER_ROLES as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]));
+            $this->getJson('/api/admin/news')->assertForbidden();
+            $this->postJson('/api/admin/news')->assertForbidden();
+            $this->patchJson("/api/admin/news/{$news->id}")->assertForbidden();
+            $this->postJson("/api/admin/news/{$news->id}/publish")->assertForbidden();
+        }
 
-        $admin = User::factory()->create(['role' => 'administrator']);
-        $this->actingAs($admin)->getJson('/api/admin/news')->assertOk();
+        $inactive = User::factory()->create(['role' => User::STAFF_ROLE, 'is_active' => false]);
+        $this->actingAs($inactive)->getJson('/api/admin/news')->assertUnauthorized();
+        $this->postJson("/api/admin/news/{$news->id}/publish")->assertUnauthorized();
     }
 
     public function test_administrator_can_create_edit_and_publish_news_without_an_approval_step(): void
     {
         $admin = User::factory()->create(['role' => 'administrator']);
-        $created = $this->actingAs($admin)->postJson('/api/admin/news', [
+        $this->actingAs($admin)->getJson('/api/admin/news')->assertOk();
+        $created = $this->postJson('/api/admin/news', [
             'title' => 'Jornada académica',
             'summary' => 'Resumen inicial.',
             'body' => 'Contenido inicial.',
@@ -116,6 +124,28 @@ class NewsPortalAndAdministrationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.summary', 'Resumen actualizado.');
         $this->getJson('/api/portal/news/jornada-academica')->assertNotFound();
+    }
+
+    public function test_administrative_staff_can_list_create_edit_and_publish_news(): void
+    {
+        $staff = User::factory()->create(['role' => User::STAFF_ROLE]);
+        $id = $this->actingAs($staff)->postJson('/api/admin/news', [
+            'title' => 'Community workshop',
+            'summary' => 'Workshop schedule',
+            'body' => 'Registration opens on Monday.',
+        ])->assertCreated()->assertJsonPath('data.status', 'draft')->json('data.id');
+
+        $this->getJson('/api/admin/news')->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->patchJson("/api/admin/news/$id", [
+            'title' => 'Community workshop',
+            'summary' => 'Workshop schedule',
+            'body' => 'Registration opens on Tuesday.',
+        ])->assertOk()->assertJsonPath('data.body', 'Registration opens on Tuesday.');
+        $this->getJson('/api/portal/news/community-workshop')->assertNotFound();
+
+        $this->postJson("/api/admin/news/$id/publish")->assertOk()->assertJsonPath('data.status', 'published');
+        $this->getJson('/api/portal/news/community-workshop')->assertOk()
+            ->assertJsonPath('data.body', 'Registration opens on Tuesday.');
     }
 
     public function test_news_validation_messages_are_in_spanish(): void

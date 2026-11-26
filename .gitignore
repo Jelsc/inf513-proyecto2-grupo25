@@ -10,3 +10,7 @@ frontend/.env.local
 frontend/.env.*.local
 # Local AI runtime state
 .atl/
+.agents/
+.codegraph/
+skills-lock.json
+

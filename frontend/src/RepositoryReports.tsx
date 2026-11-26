@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Pagination } from './Pagination'
 import { ProductCsvExport } from './ProductCsvExport'
+import { formatTimestamp } from './repository-dates'
 
 type Report = {
   business: {
@@ -78,7 +79,7 @@ export function RepositoryReports({ showRestrictedReports }: { showRestrictedRep
         {showRestrictedReports && <section className="report-section login-audit"><h2>Bitácora de inicios de sesión</h2><p className="muted">Solo visible para superadministradores activos. Las direcciones IP se cifran en la base de datos.</p>
           {loginEventsLoading ? <p role="status">Cargando inicios de sesión…</p>
             : loginEventsError ? <p role="alert">No se pudo cargar la bitácora de accesos.</p>
-            : loginEvents.length ? <div className="table-wrap"><table><thead><tr><th>Resultado</th><th>Fecha y hora</th><th>Dirección IP</th><th>Cuenta</th></tr></thead><tbody>{loginEvents.map((event) => <tr key={event.id}><td>{event.outcome === 'accepted' ? 'Aceptado' : event.outcome === 'wrong_credentials' ? 'Credenciales incorrectas' : event.outcome === 'inactive_account' ? 'Cuenta inactiva' : 'Rechazado'}</td><td>{new Date(event.occurred_at).toLocaleString('es')}</td><td>{event.source_ip ?? 'No disponible'}</td><td>{event.user_id ?? 'Sin cuenta asociada'}</td></tr>)}</tbody></table></div>
+            : loginEvents.length ? <div className="table-wrap"><table><thead><tr><th>Resultado</th><th>Fecha y hora</th><th>Dirección IP</th><th>Cuenta</th></tr></thead><tbody>{loginEvents.map((event) => <tr key={event.id}><td>{event.outcome === 'accepted' ? 'Aceptado' : event.outcome === 'wrong_credentials' ? 'Credenciales incorrectas' : event.outcome === 'inactive_account' ? 'Cuenta inactiva' : 'Rechazado'}</td><td>{formatTimestamp(event.occurred_at)}</td><td>{event.source_ip ?? 'No disponible'}</td><td>{event.user_id ?? 'Sin cuenta asociada'}</td></tr>)}</tbody></table></div>
             : <p className="empty-state">Todavía no hay intentos de inicio de sesión registrados.</p>}
           {loginEvents.length > 0 && <Pagination className="audit-pagination" label="Páginas de la bitácora" page={loginEventPagination.current_page} lastPage={loginEventPagination.last_page} busy={loginEventsLoading} onPageChange={(page) => { setLoginEventsLoading(true); setLoginPageRequest({ page }) }} />}
         </section>}

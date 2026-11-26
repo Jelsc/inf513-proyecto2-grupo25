@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api'
 import { auditSummary, type AuditEntry } from './action-audit-display'
 import { Pagination } from './Pagination'
+import { formatTimestamp } from './repository-dates'
 
 export function ActionAudit({ scoped = false }: { scoped?: boolean }) {
   const [entries, setEntries] = useState<AuditEntry[]>([])
@@ -55,7 +56,7 @@ export function ActionAudit({ scoped = false }: { scoped?: boolean }) {
           <tbody>{entries.map((entry) => {
             const summary = auditSummary(entry)
             return <tr key={entry.id}>
-               <td><time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString('es')}</time><small>{scoped ? entry.actor_id === null ? 'Identidad reservada' : 'Su cuenta' : summary.actor}</small></td>
+               <td><time dateTime={entry.created_at}>{formatTimestamp(entry.created_at)}</time><small>{scoped ? entry.actor_id === null ? 'Identidad reservada' : 'Su cuenta' : summary.actor}</small></td>
               <td>{summary.action}{' '}<small>{summary.target}</small></td>
               <td>{summary.outcome}</td>
                {!scoped && <td>{summary.changes.length > 0 ? <details>

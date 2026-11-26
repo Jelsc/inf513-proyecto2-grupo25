@@ -7,6 +7,7 @@ use App\Models\NavigationItem;
 use App\Services\InstitutionalSettingsService;
 use App\Services\NavigationMenuService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -45,21 +46,23 @@ class GovernanceController extends Controller
                 $query->where($field, $data[$field]);
             }
         }
+        $timezone = config('app.display_timezone');
         if (isset($data['from'])) {
-            $query->where('created_at', '>=', $data['from'].' 00:00:00');
+            $query->where('created_at', '>=', Carbon::parse($data['from'], $timezone)->utc());
         }
         if (isset($data['to'])) {
-            $query->where('created_at', '<=', $data['to'].' 23:59:59');
+            $query->where('created_at', '<', Carbon::parse($data['to'], $timezone)->addDay()->utc());
         }
 
         $page = $query->orderByDesc('id')->paginate($data['per_page'] ?? 25);
-        if ($actor->isAdministrativeStaff()) {
-            $page->through(function (object $entry) use ($actor): object {
+        $page->through(function (object $entry) use ($actor): object {
+            $entry->created_at = Carbon::parse($entry->created_at, 'UTC')->toISOString();
+            if ($actor->isAdministrativeStaff()) {
                 $entry->actor_id = (int) $entry->actor_id === $actor->id ? $actor->id : null;
+            }
 
-                return $entry;
-            });
-        }
+            return $entry;
+        });
 
         return response()->json(['data' => $page, 'retention_days' => config('governance.audit_retention_days')]);
     }

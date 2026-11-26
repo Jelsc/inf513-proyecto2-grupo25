@@ -59,7 +59,7 @@ class AcademicProductController extends Controller
             'authors' => [...$required, 'array', 'min:1', 'max:20'],
             'authors.*' => ['required', 'string', 'max:200', 'distinct:ignore_case'],
             'career_unit' => [...$required, 'string', 'max:200'],
-            'production_year' => [...$required, 'integer', 'min:1900', 'max:'.now()->year],
+            'production_year' => [...$required, 'integer', 'min:1900', 'max:'.now(config('app.display_timezone'))->year],
             'summary' => [...$required, 'string', 'max:5000'],
             'keywords' => [...$required, 'array', 'min:1', 'max:30'],
             'keywords.*' => ['required', 'string', 'max:80', 'distinct:ignore_case'],

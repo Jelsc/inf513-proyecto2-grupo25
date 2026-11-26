@@ -12,7 +12,8 @@ COPY composer.json composer.lock ./
 RUN composer install --no-interaction --prefer-dist --no-scripts --optimize-autoloader
 
 COPY . .
-RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+RUN printf 'upload_max_filesize=20M\npost_max_size=24M\n' > "$PHP_INI_DIR/conf.d/uploads.ini" \
+    && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
 
 EXPOSE 8000

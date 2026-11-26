@@ -4,3 +4,11 @@
 vendor
 node_modules
 .git
+.npmrc
+.phpunit.result.cache
+database/database.sqlite
+database/database.sqlite-journal
+database/database.sqlite-shm
+database/database.sqlite-wal
+bootstrap/cache/packages.php
+bootstrap/cache/services.php

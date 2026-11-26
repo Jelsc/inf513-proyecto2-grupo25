@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BackupRun;
 use App\Services\BackupService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +36,14 @@ class BackupController extends Controller
     {
         $request->validate(['page' => ['sometimes', 'integer', 'between:1,100000']]);
 
-        return response()->json(['data' => DB::table('backup_events')->where('backup_id', $backup->id)->orderByDesc('id')->paginate(20)]);
+        $events = DB::table('backup_events')->where('backup_id', $backup->id)->orderByDesc('id')->paginate(20)
+            ->through(function (object $event): object {
+                $event->created_at = Carbon::parse($event->created_at, 'UTC')->toISOString();
+
+                return $event;
+            });
+
+        return response()->json(['data' => $events]);
     }
 
     public function create(Request $request, BackupService $service)

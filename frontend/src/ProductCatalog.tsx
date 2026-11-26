@@ -7,6 +7,7 @@ import { ProductEditorialPanel, ProductReviewQueue } from './ProductEditorial'
 import { GuidedForm } from './GuidedForm'
 import { ProductCreationStages } from './ProductCreationStages'
 import { CompactReviewForm } from './CompactReviewForm'
+import { currentRepositoryYear } from './repository-dates'
 
 type TaxonomyKind = 'product-types' | 'research-lines' | 'subject-areas'
 type TaxonomyItem = { id: number; name: string; group?: 'research' | 'extension' | 'academic'; is_active: boolean }
@@ -27,7 +28,6 @@ const groupLabel: Record<NonNullable<TaxonomyItem['group']>, string> = {
 }
 
 const emptyTaxonomies: TaxonomyLists = { product_types: [], research_lines: [], subject_areas: [] }
-const currentYear = new Date().getFullYear()
 const statusLabel: Record<CatalogProduct['status'], string> = {
   draft: 'Borrador',
   in_review: 'En revisión',
@@ -228,7 +228,7 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
         <label htmlFor="product-line">Línea de investigación<select id="product-line" name="research_line_id" required defaultValue={editing?.research_line.id ?? ''} disabled={taxonomyLoading}><option value="" disabled>Seleccioná una línea</option>{taxonomies.research_lines.map((item) => <option key={item.id} value={item.id} disabled={!item.is_active && item.id !== editing?.research_line.id}>{item.name}{item.is_active ? '' : ' (deshabilitada)'}</option>)}</select></label>
         <label htmlFor="product-area">Área temática<select id="product-area" name="subject_area_id" required defaultValue={editing?.subject_area.id ?? ''} disabled={taxonomyLoading}><option value="" disabled>Seleccioná un área</option>{taxonomies.subject_areas.map((item) => <option key={item.id} value={item.id} disabled={!item.is_active && item.id !== editing?.subject_area.id}>{item.name}{item.is_active ? '' : ' (deshabilitada)'}</option>)}</select></label>
         <label htmlFor="product-career">Carrera o unidad<input id="product-career" name="career_unit" required maxLength={200} defaultValue={editing?.career_unit} /></label>
-        <label htmlFor="product-year">Año de producción<input id="product-year" name="production_year" type="number" min="1900" max={currentYear} required defaultValue={editing?.production_year} /></label>
+        <label htmlFor="product-year">Año de producción<input id="product-year" name="production_year" type="number" min="1900" max={currentRepositoryYear()} required defaultValue={editing?.production_year} /></label>
         <label htmlFor="product-summary">Resumen<textarea id="product-summary" name="summary" required maxLength={5000} rows={5} defaultValue={editing?.summary} /></label>
          <label htmlFor="product-keywords">Palabras clave<input id="product-keywords" name="keywords" required data-max-items={30} data-item-max-length={80} data-item-separator="comma" defaultValue={keywordsValue} placeholder="Separadas por comas" /></label>
         <p className="field-hint">Guardar conserva un borrador. Autorizar, enviar a revisión y publicar son acciones separadas.</p>
