@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\News;
+use App\Services\NewsPhotoService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class NewsPhotoController extends Controller
+{
+    public function store(Request $request, News $newsItem, NewsPhotoService $photos): JsonResponse
+    {
+        $data = $request->validate([
+            'photo' => ['required', 'file', 'max:5120'],
+            'alt_text' => ['nullable', 'string', 'max:200'],
+        ], [
+            'photo.required' => 'Seleccioná una foto.',
+            'photo.file' => 'No se pudo recibir el archivo de la foto.',
+            'photo.uploaded' => 'No se pudo recibir el archivo de la foto.',
+            'photo.max' => 'La foto no puede superar los 5 MB.',
+            'alt_text.max' => 'La descripción no puede superar los 200 caracteres.',
+        ]);
+
+        return response()->json(['data' => $photos->attach($newsItem, $data['photo'], $data['alt_text'] ?? null)], 201);
+    }
+
+    public function show(News $newsItem, string $photoId, NewsPhotoService $photos): BinaryFileResponse
+    {
+        return $photos->adminPhoto($newsItem, $photoId);
+    }
+
+    public function showPublished(string $slug, string $photoId, NewsPhotoService $photos): BinaryFileResponse
+    {
+        return $photos->publishedPhoto($slug, $photoId);
+    }
+
+    public function destroy(News $newsItem, string $photoId, NewsPhotoService $photos): Response
+    {
+        $photos->remove($newsItem, $photoId);
+
+        return response()->noContent();
+    }
+}

@@ -54,6 +54,14 @@ return [
             'report' => true,
         ],
 
+        'news_photos' => [
+            'driver' => 'local',
+            'root' => storage_path('app/news-photos'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

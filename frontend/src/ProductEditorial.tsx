@@ -6,6 +6,7 @@ import { documentAccept, documentMaxBytes } from './document-upload'
 import { Pagination } from './Pagination'
 import { formatTimestamp } from './repository-dates'
 import type { CatalogIdentity, CatalogProduct, ProductFile, ProductHistoryEvent, ProductStatus, StaffIdentity } from './catalog-types'
+import { useApiData } from './useApiData'
 
 type EditorialProps = { product: CatalogProduct; identity: CatalogIdentity; onChanged: () => void; mode?: 'full' | 'documents' | 'review'; onBusyChange?: (busy: boolean) => void }
 
@@ -31,9 +32,10 @@ function fileSize(size: number) {
 export function ProductEditorialPanel({ product, identity, onChanged, mode = 'full', onBusyChange }: EditorialProps) {
   const administrator = identity.role === 'administrator'
   const canManage = (administrator || product.owner_id === identity.id) && ['draft', 'observed'].includes(product.status)
-  const [files, setFiles] = useState<ProductFile[]>([])
-  const [history, setHistory] = useState<ProductHistoryEvent[]>([])
-  const [loading, setLoading] = useState(true)
+  const [detailRevision, setDetailRevision] = useState(0)
+  const base = `/api/catalog/products/${product.id}`
+  const files = useApiData<ProductFile[]>(`${base}/files`, 'No se pudieron cargar los documentos.', detailRevision)
+  const history = useApiData<ProductHistoryEvent[]>(`${base}/history`, 'No se pudo cargar el historial editorial.', detailRevision)
   const [saving, setSaving] = useState(false)
   const [isPrimary, setIsPrimary] = useState(false)
   const [error, setError] = useState('')
@@ -41,29 +43,8 @@ export function ProductEditorialPanel({ product, identity, onChanged, mode = 'fu
   const [publicationBusy, setPublicationBusy] = useState(false)
   useEffect(() => { onBusyChange?.(saving || publicationBusy) }, [saving, publicationBusy, onBusyChange])
 
-  useEffect(() => {
-    let current = true
-    void Promise.all([
-      api<{ data: ProductFile[] }>(`/api/catalog/products/${product.id}/files`),
-      api<{ data: ProductHistoryEvent[] }>(`/api/catalog/products/${product.id}/history`),
-    ]).then(([fileResult, historyResult]) => {
-      if (current) {
-        setFiles(fileResult.data)
-        setHistory(historyResult.data)
-      }
-    }).catch((reason: unknown) => {
-      if (current) setError(reason instanceof Error ? reason.message : 'No se pudieron cargar los documentos y el historial.')
-    }).finally(() => { if (current) setLoading(false) })
-    return () => { current = false }
-  }, [product.id])
-
-  async function reloadDetails() {
-    const [fileResult, historyResult] = await Promise.all([
-      api<{ data: ProductFile[] }>(`/api/catalog/products/${product.id}/files`),
-      api<{ data: ProductHistoryEvent[] }>(`/api/catalog/products/${product.id}/history`),
-    ])
-    setFiles(fileResult.data)
-    setHistory(historyResult.data)
+  function reloadDetails() {
+    setDetailRevision((revision) => revision + 1)
     onChanged()
   }
 
@@ -80,7 +61,7 @@ export function ProductEditorialPanel({ product, identity, onChanged, mode = 'fu
       setNotice('El documento quedó guardado de forma privada.')
       formElement.reset()
       setIsPrimary(false)
-      await reloadDetails()
+      reloadDetails()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo adjuntar el documento.')
     } finally {
@@ -97,7 +78,7 @@ export function ProductEditorialPanel({ product, identity, onChanged, mode = 'fu
         method: action === 'primary' ? 'PATCH' : 'POST',
       })
       setNotice(action === 'primary' ? 'El documento principal se actualizó.' : 'El documento se archivó; el archivo se conserva en el historial.')
-      await reloadDetails()
+      reloadDetails()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo actualizar el documento.')
     } finally {
@@ -112,7 +93,7 @@ export function ProductEditorialPanel({ product, identity, onChanged, mode = 'fu
     try {
       await api(`/api/${action === 'publish' ? 'admin/catalog' : 'catalog'}/products/${product.id}/${action}`, { method: 'POST' })
       setNotice(action === 'submit' ? 'El producto se envió a revisión.' : action === 'revise' ? 'El producto volvió a borrador para su corrección.' : 'El producto ya está publicado.')
-      await reloadDetails()
+      reloadDetails()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo actualizar el estado del producto.')
     } finally {
@@ -130,20 +111,25 @@ export function ProductEditorialPanel({ product, identity, onChanged, mode = 'fu
       <p className="module-hint" id={`product-file-hint-${product.id}`}>Máximo 20 MB. La carga no autoriza la difusión. Solo el documento de la versión vigente con autorización pública permite descargas públicas.</p>
       <button className="secondary-button" type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Guardando…' : 'Adjuntar archivo'}</button>
     </form>}
-    {loading ? <p className="module-state" role="status" aria-busy="true">Cargando documentos e historial…</p> : <>
-      <div className="product-file-list"><h5>Archivos adjuntos</h5>{files.length === 0 ? <p className="module-state">No hay documentos adjuntos.</p> : <ul>{files.map((file) => <li key={file.id}>
+      <div className="product-file-list"><h5>Archivos adjuntos</h5>
+      {files.state.status === 'loading' ? <p className="module-state" role="status">Cargando documentos…</p>
+        : files.state.status === 'error' ? <p className="alert" role="alert">No se pudieron cargar los documentos. <button type="button" className="text-button" onClick={files.reload}>Reintentar documentos</button></p>
+        : files.state.data.length === 0 ? <p className="module-state">No hay documentos adjuntos.</p> : <ul>{files.state.data.map((file) => <li key={file.id}>
         <div><strong>{file.original_name}</strong><span>{fileSize(file.size_bytes)} · carga {file.version}{file.is_primary ? ' · principal' : ''}{file.is_active ? '' : ' · archivado'}</span><small>Adjuntó {file.uploaded_by?.name ?? 'una persona'} · {formatDate(file.created_at)}{file.archived_at ? ` · Archivado ${formatDate(file.archived_at)}` : ''}</small></div>
         <div className="product-file-actions">{file.is_active && <a className="text-button" href={`/api/catalog/products/${product.id}/files/${file.id}/download`}>Descargar</a>}{canManage && mode !== 'review' && file.is_active && !file.is_primary && <button type="button" className="text-button" disabled={saving} onClick={() => void fileAction(file, 'primary')}>Hacer principal</button>}{canManage && mode !== 'review' && file.is_active && <button type="button" className="text-button" disabled={saving} onClick={() => void fileAction(file, 'archive')}>Archivar</button>}</div>
       </li>)}</ul>}</div>
       {mode !== 'documents' && <>
-      {administrator && product.status === 'approved' && <button className="primary-button" type="button" disabled={saving} onClick={() => void transition('publish')}>Publicar producto</button>}
-      {product.status === 'draft' && <button className="primary-button" type="button" disabled={saving} onClick={() => void transition('submit')}>Enviar a revisión</button>}
-      {product.status === 'observed' && (administrator || product.owner_id === identity.id) && <button className="primary-button" type="button" disabled={saving} onClick={() => void transition('revise')}>Volver a borrador</button>}
-      {product.status === 'rejected' && (administrator || product.owner_id === identity.id) && <button className="secondary-button" type="button" disabled={saving} onClick={() => void transition('revise')}>Reabrir en borrador</button>}
+      {administrator && product.status === 'approved' && <button className="primary-button" type="button" disabled={saving || files.state.status === 'loading'} onClick={() => void transition('publish')}>Publicar producto</button>}
+      {product.status === 'draft' && <button className="primary-button" type="button" disabled={saving || files.state.status === 'loading'} onClick={() => void transition('submit')}>Enviar a revisión</button>}
+      {product.status === 'observed' && (administrator || product.owner_id === identity.id) && <button className="primary-button" type="button" disabled={saving || files.state.status === 'loading'} onClick={() => void transition('revise')}>Volver a borrador</button>}
+      {product.status === 'rejected' && (administrator || product.owner_id === identity.id) && <button className="secondary-button" type="button" disabled={saving || files.state.status === 'loading'} onClick={() => void transition('revise')}>Reabrir en borrador</button>}
       {product.status === 'in_review' && <p className="module-hint">El producto está en revisión. No se pueden cambiar sus datos ni documentos.</p>}
-      <div className="product-history"><h5>Historial editorial</h5>{history.length === 0 ? <p className="module-state">Todavía no hay movimientos editoriales.</p> : <ol>{history.map((event) => <li key={event.id}><div><strong>{event.from_status ? statusLabel[event.from_status as ProductStatus] : 'Registro'} → {statusLabel[event.to_status as ProductStatus] ?? event.to_status}</strong><span>{event.actor?.name ?? 'Cuenta' } · {formatDate(event.created_at)}</span>{event.note && <p>{event.note}</p>}</div></li>)}</ol>}</div>
+      <div className="product-history"><h5>Historial editorial</h5>
+        {history.state.status === 'loading' ? <p className="module-state" role="status">Cargando historial editorial…</p>
+          : history.state.status === 'error' ? <p className="alert" role="alert">No se pudo cargar el historial editorial. <button type="button" className="text-button" onClick={history.reload}>Reintentar historial editorial</button></p>
+          : history.state.data.length === 0 ? <p className="module-state">Todavía no hay movimientos editoriales.</p> : <ol>{history.state.data.map((event) => <li key={event.id}><div><strong>{event.from_status ? statusLabel[event.from_status as ProductStatus] : 'Registro'} → {statusLabel[event.to_status as ProductStatus] ?? event.to_status}</strong><span>{event.actor?.name ?? 'Cuenta' } · {formatDate(event.created_at)}</span>{event.note && <p>{event.note}</p>}</div></li>)}</ol>}
+      </div>
       </>}
-    </>}
     {mode !== 'documents' && <PublicationLifecycle product={product} identity={identity} onChanged={onChanged} onBusyChange={setPublicationBusy} />}
   </section>
 }

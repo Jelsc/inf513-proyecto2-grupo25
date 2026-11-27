@@ -1,15 +1,53 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import { documentAccept, documentMaxBytes } from './document-upload'
 import type { CatalogIdentity, CatalogProduct } from './catalog-types'
 import { currentRepositoryYear, formatTimestamp } from './repository-dates'
+import { useApiData } from './useApiData'
+
 type Option = { id: number; name: string }
 type Metadata = { title: string; summary: string; career_unit: string; production_year: number; authors: string[]; keywords: string[]; product_type_id: number; research_line_id: number; subject_area_id: number }
 type Release = { id: number; number: number; status: string; metadata: Metadata; primary_file_id: number | null; access_mode: string; updated_at: string }
-type ChangeRequest = { id: number; kind: string; reason: string; actor_id: number; status: string; proposed: Partial<Metadata> | null; before: Metadata | null; after: Metadata | null; decision_reason: string | null }
-type Lifecycle = { releases: Release[]; requests: ChangeRequest[]; authorizations: { id: number; actor_id: number; access_mode: string; declaration_version: string; created_at: string }[]; events: { id: number; release_id: number; from_status: string; to_status: string; note: string | null }[]; declaration: string; declaration_version: string; metadata: Metadata; current_release_id: number | null; revision: number; taxonomies: { product_type_id: Option[]; research_line_id: Option[]; subject_area_id: Option[] } }
+type ChangeRequest = { id: number; kind: string; reason: string; actor_id: number; created_at: string; status: string; proposed: Partial<Metadata> | null; before: Metadata | null; after: Metadata | null; decided_by: number | null; decided_at: string | null; decision_reason: string | null }
+type ReleaseEvent = { id: number; release_id: number; actor_id: number; created_at: string; from_status: string; to_status: string; note: string | null }
+type Lifecycle = { releases: Release[]; requests: ChangeRequest[]; authorizations: { id: number; actor_id: number; access_mode: string; declaration_version: string; created_at: string }[]; events: ReleaseEvent[]; declaration: string; declaration_version: string; metadata: Metadata; current_release_id: number | null; revision: number; taxonomies: { product_type_id: Option[]; research_line_id: Option[]; subject_area_id: Option[] } }
 const labels: Record<string, string> = { draft: 'Borrador', observed: 'Con observaciones', rejected: 'Rechazado', in_review: 'En revisión', approved: 'Aprobado', published: 'Publicado', superseded: 'Anterior', withdrawn: 'Retirado', pending: 'Pendiente', public: 'Público', restricted: 'Restringido', legacy_unverified: 'Autorización no verificada' }
+const metadataLabels: Record<keyof Metadata, string> = {
+  title: 'Título', summary: 'Resumen', authors: 'Autoría', keywords: 'Palabras clave',
+  career_unit: 'Carrera o unidad', production_year: 'Año de producción',
+  product_type_id: 'Tipo de producto', research_line_id: 'Línea de investigación', subject_area_id: 'Área temática',
+}
+const metadataFields = Object.keys(metadataLabels) as (keyof Metadata)[]
+
+function displayMetadata(taxonomies: Lifecycle['taxonomies'], field: keyof Metadata, value: Metadata[keyof Metadata] | undefined) {
+  if (value == null) return '—'
+  if (Array.isArray(value)) return value.join(' · ') || '—'
+  if (field in taxonomies) {
+    const option = taxonomies[field as keyof typeof taxonomies].find((item) => item.id === value)
+    if (option) return option.name
+  }
+  return String(value)
+}
+
+function CorrectionComparison({ before, after, taxonomies }: { before: Metadata; after: Metadata; taxonomies: Lifecycle['taxonomies'] }) {
+  const changed = metadataFields.filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+  return <details><summary>Antes y después</summary>
+    {changed.length === 0 ? <p>No hubo cambios en los metadatos.</p> : <dl>
+      {changed.map((field) => <div key={field}>
+        <dt>{metadataLabels[field]}</dt>
+        <dd>Antes: {displayMetadata(taxonomies, field, before[field])}</dd>
+        <dd>Después: {displayMetadata(taxonomies, field, after[field])}</dd>
+      </div>)}
+    </dl>}
+  </details>
+}
+
+function PublicationTime({ value }: { value: string }) {
+  // Release review events are raw query rows; unzoned database timestamps are UTC.
+  const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? `${value.replace(' ', 'T')}Z` : value
+  return <time dateTime={timestamp}>{formatTimestamp(timestamp)}</time>
+}
 
 function MetadataFields({ value, prefix }: { value: Metadata; prefix: string }) {
   return <>
@@ -27,23 +65,24 @@ function metadata(form: FormData) {
 }
 
 export function PublicationLifecycle({ product, identity, onChanged, onBusyChange }: { product: CatalogProduct; identity: CatalogIdentity; onChanged: () => void; onBusyChange?: (busy: boolean) => void }) {
-  const [data, setData] = useState<Lifecycle | null>(null)
+  const base = `/api/catalog/products/${product.id}`
+  const { state, reload } = useApiData<Lifecycle>(`${base}/publication`, 'No se pudo cargar la publicación.', `${product.status}:${product.updated_at}`)
+  const data = state.status === 'ready' ? state.data : null
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const base = `/api/catalog/products/${product.id}`
   const admin = identity.role === 'administrator'
   const owner = product.owner_id === identity.id
-  const load = useCallback(async () => { setData((await api<{ data: Lifecycle }>(`${base}/publication`)).data) }, [base])
-  useEffect(() => { let current = true; void api<{ data: Lifecycle }>(`${base}/publication`).then((r) => { if (current) setData(r.data) }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : 'No se pudo cargar la publicación.') }); return () => { current = false } }, [base, product.status, product.updated_at])
+  const versionNumbers = new Map(data?.releases.map((release) => [release.id, release.number]))
 
   async function action(path: string, body?: unknown, method = 'POST') {
+    if (busy || !data) return
     setBusy(true); setError(''); setNotice('')
     try {
       await api(`${base}/${path}`, { method, ...(body instanceof FormData ? { body } : body ? { body: JSON.stringify(body) } : {}) })
-      await load(); onChanged(); setNotice('La operación quedó registrada.')
+      reload(); onChanged(); setNotice('La operación quedó registrada.')
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.') }
     finally { setBusy(false) }
   }
@@ -57,7 +96,9 @@ export function PublicationLifecycle({ product, identity, onChanged, onBusyChang
 
   return <section className="publication-lifecycle" aria-label={`Publicación y versiones de ${product.code}`}><h4>Publicación y versiones</h4>
     {error && <p className="alert" role="alert">{error}</p>}{notice && <p className="success-message" role="status">{notice}</p>}
-    {!data ? <p role="status">Cargando publicación…</p> : <>
+    {state.status === 'loading' && <p role="status">Cargando publicación…</p>}
+    {state.status === 'error' && <p className="alert" role="alert">{state.message} <button type="button" className="text-button" onClick={reload}>Reintentar publicación</button></p>}
+    {data && <>
       <p className="module-hint">Los metadatos descriptivos de publicaciones vigentes son públicos. La autorización corresponde a una versión y documento concretos; editar o reemplazar el archivo requiere declararla nuevamente. Las cargas de archivos no son versiones de publicación.</p>
       {owner && ['draft', 'observed', 'approved'].includes(product.status) && consent()}
       {owner && data.releases.filter((r) => r.id === data.current_release_id && r.access_mode === 'legacy_unverified').map((r) => <div key={r.id}><p>Publicación anterior sin autorización verificada. La descarga pública está bloqueada.</p>{consent(r.id)}</div>)}
@@ -66,7 +107,7 @@ export function PublicationLifecycle({ product, identity, onChanged, onBusyChang
         <p><strong>{release.metadata.title}</strong><br />{release.metadata.authors.join(' · ')}</p><p>{release.metadata.summary}</p>
         {release.primary_file_id && <a href={`${base}/files/${release.primary_file_id}/download`}>Descargar documento de esta versión (acceso privado)</a>}
         {product.status === 'published' && ['draft', 'observed'].includes(release.status) && <>
-          <form className="publication-form" key={release.updated_at} onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); void action(`releases/${release.id}`, { ...metadata(form), product_type_id: Number(form.get('product_type_id')), research_line_id: Number(form.get('research_line_id')), subject_area_id: Number(form.get('subject_area_id')) }, 'PATCH') }}><h5>Metadatos de la versión candidata</h5><MetadataFields value={release.metadata} prefix={`release-${release.id}`} />{(['product_type_id', 'research_line_id', 'subject_area_id'] as const).map((field) => <label key={field}>{({ product_type_id: 'Tipo de producto', research_line_id: 'Línea de investigación', subject_area_id: 'Área temática' })[field]}<select name={field} required defaultValue={release.metadata[field]}>{data.taxonomies[field].map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>)}<button className="secondary-button" disabled={busy}>Guardar metadatos</button></form>
+          <form className="publication-form" key={release.updated_at} onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); void action(`releases/${release.id}`, { ...metadata(form), product_type_id: Number(form.get('product_type_id')), research_line_id: Number(form.get('research_line_id')), subject_area_id: Number(form.get('subject_area_id')) }, 'PATCH') }}><h5>Metadatos de la versión candidata</h5><MetadataFields value={release.metadata} prefix={`release-${release.id}`} />{(['product_type_id', 'research_line_id', 'subject_area_id'] as const).map((field) => <label key={field}>{metadataLabels[field]}<select name={field} required defaultValue={release.metadata[field]}>{data.taxonomies[field].map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>)}<button className="secondary-button" disabled={busy}>Guardar metadatos</button></form>
           <form className="publication-form" onSubmit={(e) => { e.preventDefault(); void action(`releases/${release.id}/file`, new FormData(e.currentTarget)) }}><label>Documento de la nueva versión<input name="file" type="file" accept={documentAccept} data-document-upload data-max-bytes={documentMaxBytes} aria-describedby={`candidate-file-hint-${release.id}`} required /></label><p className="field-hint" id={`candidate-file-hint-${release.id}`}>PDF, DOC o DOCX. Máximo 20 MB. La última carga de esta candidata será su documento principal. El documento vigente se conserva.</p><button className="secondary-button" disabled={busy}>Adjuntar documento de versión</button></form>
           {owner && consent(release.id)}
         </>}
@@ -79,8 +120,26 @@ export function PublicationLifecycle({ product, identity, onChanged, onBusyChang
       </details>)}</div>
       {owner && product.status === 'published' && <details><summary>Solicitar corrección de metadatos o retiro</summary><form className="publication-form" key={`${data.current_release_id}-${data.revision}`} onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); const kind = String(form.get('kind')); void action('publication-requests', { kind, reason: form.get('reason'), release_id: data.current_release_id, revision: data.revision, ...(kind === 'correction' ? { proposed: metadata(form) } : {}) }) }}><label>Tipo de solicitud<select name="kind"><option value="correction">Corrección de metadatos</option><option value="withdrawal">Retiro de publicación</option></select></label><MetadataFields value={data.metadata} prefix={`correction-${product.id}`} /><label>Motivo<textarea name="reason" required maxLength={3000} /></label><p className="field-hint">La corrección no reemplaza archivos ni cambia código, responsable o estado. Un retiro bloquea el acceso público y conserva el historial.</p><button className="secondary-button" disabled={busy}>Enviar solicitud</button></form></details>}
       {admin && product.status === 'published' && <details><summary>Retirar publicación</summary><form className="publication-form" onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); void action('withdraw', { reason: form.get('reason'), confirmed: form.get('confirmed') === 'on' }) }}><label>Motivo del retiro<textarea name="reason" required maxLength={3000} /></label><label className="primary-file-choice"><input type="checkbox" name="confirmed" required /> Confirmo el retiro de la publicación y el bloqueo de sus enlaces públicos.</label><button className="secondary-button" disabled={busy}>Confirmar retiro</button></form></details>}
-      <h5>Solicitudes e historial de correcciones</h5>{data.requests.length === 0 ? <p>No hay solicitudes registradas.</p> : data.requests.map((request) => <div className="publication-request" key={request.id}><h5>{request.kind === 'correction' ? 'Corrección' : 'Retiro'} #{request.id} · {labels[request.status]}</h5><p>{request.reason}</p>{request.proposed && <dl>{Object.entries(request.proposed).map(([field, value]) => <div key={field}><dt>{({ title: 'Título', summary: 'Resumen', authors: 'Autoría', keywords: 'Palabras clave', career_unit: 'Carrera o unidad', production_year: 'Año' } as Record<string, string>)[field] ?? field}</dt><dd>{Array.isArray(value) ? value.join(' · ') : String(value)}</dd></div>)}</dl>}{request.before && request.after && <details><summary>Antes y después</summary><p>Título anterior: {request.before.title}</p><p>Título posterior: {request.after.title}</p><p>Resumen anterior: {request.before.summary}</p><p>Resumen posterior: {request.after.summary}</p></details>}{request.decision_reason && <p>Decisión: {request.decision_reason}</p>}{admin && request.actor_id !== identity.id && request.status === 'pending' && <form className="publication-form" onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); void action(`publication-requests/${request.id}/decision`, { approve: form.get('decision') === 'approve', reason: form.get('reason') }) }}><label>Decisión<select name="decision"><option value="reject">Rechazar</option><option value="approve">Aprobar</option></select></label><label>Fundamento<textarea name="reason" required maxLength={3000} /></label><button className="secondary-button" disabled={busy}>Registrar decisión</button></form>}</div>)}
-      <details><summary>Evidencias de autorización ({data.authorizations.length}) e historial de versiones</summary>{data.authorizations.map((entry) => <p key={entry.id}>Cuenta #{entry.actor_id} · {labels[entry.access_mode]} · {entry.declaration_version} · {formatTimestamp(entry.created_at)}</p>)}{data.events.map((entry) => <p key={entry.id}>Versión #{entry.release_id}: {labels[entry.from_status]} → {labels[entry.to_status]}{entry.note ? ` · ${entry.note}` : ''}</p>)}</details>
+      <h5>Solicitudes e historial de correcciones</h5>
+      {data.requests.length === 0 ? <p>No hay solicitudes registradas.</p> : data.requests.map((request) => <div className="publication-request" key={request.id}>
+        <h5>{request.kind === 'correction' ? 'Corrección' : 'Retiro'} #{request.id} · {labels[request.status]}</h5>
+        <p>{request.reason}</p>
+        <p>Solicitó: cuenta #{request.actor_id}{request.created_at && <> · <PublicationTime value={request.created_at} /></>}</p>
+        {request.proposed && <dl>{metadataFields.filter((field) => request.proposed?.[field] !== undefined).map((field) => <div key={field}><dt>{metadataLabels[field]}</dt><dd>{displayMetadata(data.taxonomies, field, request.proposed?.[field])}</dd></div>)}</dl>}
+        {request.before && request.after && <CorrectionComparison before={request.before} after={request.after} taxonomies={data.taxonomies} />}
+        {request.decision_reason && <p>Decisión: {request.decision_reason}</p>}
+        {request.decided_by != null && <p>Decidió: cuenta #{request.decided_by}{request.decided_at && <> · <PublicationTime value={request.decided_at} /></>}</p>}
+        {admin && request.actor_id !== identity.id && request.status === 'pending' && <form className="publication-form" onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); void action(`publication-requests/${request.id}/decision`, { approve: form.get('decision') === 'approve', reason: form.get('reason') }) }}><label>Decisión<select name="decision"><option value="reject">Rechazar</option><option value="approve">Aprobar</option></select></label><label>Fundamento<textarea name="reason" required maxLength={3000} /></label><button className="secondary-button" disabled={busy}>Registrar decisión</button></form>}
+      </div>)}
+      <details>
+        <summary>Evidencias de autorización ({data.authorizations.length}) e historial de versiones</summary>
+        {data.authorizations.map((entry) => <p key={`authorization-${entry.id}`}>Cuenta #{entry.actor_id} · {labels[entry.access_mode]} · {entry.declaration_version} · {formatTimestamp(entry.created_at)}</p>)}
+        {data.events.map((entry) => {
+          const number = versionNumbers.get(entry.release_id)
+          return <p key={`event-${entry.id}`}>{number === undefined ? 'Versión no disponible' : `Versión ${number}`}: {labels[entry.from_status] ?? entry.from_status} → {labels[entry.to_status] ?? entry.to_status} · Cuenta #{entry.actor_id} · <PublicationTime value={entry.created_at} />{entry.note ? ` · ${entry.note}` : ''}</p>
+        })}
+        {data.authorizations.length === 0 && data.events.length === 0 && <p>No hay evidencias ni movimientos de versiones registrados.</p>}
+      </details>
     </>}
   </section>
 }

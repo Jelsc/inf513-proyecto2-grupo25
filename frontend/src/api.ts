@@ -1,6 +1,15 @@
 import { getSubmittingForm } from './request-form-context'
 
-export type ApiError = Error & { fields?: Record<string, string[]> }
+export class ApiError extends Error {
+  readonly status: number
+  readonly fields?: Record<string, string[]>
+
+  constructor(message: string, status: number, fields?: Record<string, string[]>) {
+    super(message)
+    this.status = status
+    this.fields = fields
+  }
+}
 
 function xsrfToken() {
   return decodeURIComponent(document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='))?.split('=').slice(1).join('=') ?? '')
@@ -19,13 +28,11 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       ...options.headers,
     },
   })
-  const body = response.status === 204 ? {} : await response.json()
   if (!response.ok) {
+    const body = await response.json().catch(() => null) ?? {}
     if (body.errors && validationForm?.isConnected) validationForm.dispatchEvent(new CustomEvent('api-validation-errors', { bubbles: true, detail: body.errors }))
     const fieldMessage = Object.values(body.errors ?? {}).flat()[0]
-    const error = new Error(fieldMessage ?? body.message ?? 'No se pudo completar la solicitud.') as ApiError
-    error.fields = body.errors
-    throw error
+    throw new ApiError(fieldMessage ?? body.message ?? 'No se pudo completar la solicitud.', response.status, body.errors)
   }
-  return body as T
+  return (response.status === 204 ? {} : await response.json()) as T
 }

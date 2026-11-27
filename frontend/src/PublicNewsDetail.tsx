@@ -5,15 +5,15 @@ import { GuestNavigation } from './RepositoryNavigation'
 import { InstitutionalBrand } from './InstitutionalContext'
 import { getDemoNewsCover } from './demo-covers'
 import { formatTimestampDate } from './repository-dates'
+import type { NewsItem } from './PublicPortal'
 
-type NewsItem = { title: string; slug: string; summary: string; body: string; published_at: string | null }
-
-export function PublicNewsDetail({ slug }: { slug: string }) {
+export function PublicNewsDetail({ slug }: { slug: string | null }) {
   const [news, setNews] = useState<NewsItem | null>(null)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(slug))
 
   useEffect(() => {
+    if (!slug) return
     const controller = new AbortController()
     void api<{ data: NewsItem }>(`/api/portal/news/${encodeURIComponent(slug)}`, { signal: controller.signal })
       .then((result) => setNews(result.data))
@@ -32,8 +32,12 @@ export function PublicNewsDetail({ slug }: { slug: string }) {
         {getDemoNewsCover(news.slug) && <img className="demo-cover demo-cover--news-detail" src={getDemoNewsCover(news.slug)?.src} alt={getDemoNewsCover(news.slug)?.alt ?? ''} />}
         <p className="news-date">{news.published_at ? formatTimestampDate(news.published_at, 'long') : ''}</p>
         <h1>{news.title}</h1><p className="news-summary">{news.summary}</p><div className="news-body">{news.body}</div>
+        {!!news.photos?.length && <section className="news-detail-photos" aria-labelledby="news-detail-photos-heading">
+          <h2 id="news-detail-photos-heading">Fotos de la noticia</h2>
+          {news.photos.map((photo) => <img key={photo.id} src={`/api/portal/news/${encodeURIComponent(news.slug)}/photos/${photo.id}`} alt={photo.alt_text ?? ''} loading="lazy" />)}
+        </section>}
       </>}
     </article>
-    <RepositoryFooter page={`news:${slug}`} detail="institutional" />
+    <RepositoryFooter page={slug ? `news:${slug}` : 'news:not-found'} detail="institutional" />
   </main>
 }

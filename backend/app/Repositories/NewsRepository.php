@@ -10,7 +10,7 @@ class NewsRepository
 {
     public function listForAdministration(): Collection
     {
-        return News::query()->orderByDesc('updated_at')->get();
+        return News::query()->with('photos')->orderByDesc('updated_at')->get();
     }
 
     public function listPublished(?string $search = null): Collection
@@ -23,7 +23,7 @@ class NewsRepository
 
     public function findPublishedBySlug(string $slug): ?News
     {
-        return News::query()->where('status', 'published')->where('slug', $slug)->first();
+        return News::query()->with('photos')->where('status', 'published')->where('slug', $slug)->first();
     }
 
     public function create(array $attributes): News
@@ -35,7 +35,7 @@ class NewsRepository
     {
         $news->update($attributes);
 
-        return $news->refresh();
+        return $news->refresh()->load('photos');
     }
 
     public function publish(News $news): News

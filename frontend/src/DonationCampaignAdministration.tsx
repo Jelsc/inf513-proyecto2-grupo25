@@ -14,7 +14,7 @@ export function DonationCampaignAdministration() {
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
   const [history, setHistory] = useState<GoalHistory | null>(null)
-  const [page, setPage] = useState(1)
+  const [historyRequest, setHistoryRequest] = useState({ page: 1 })
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyFailed, setHistoryFailed] = useState(false)
   const [error, setError] = useState('')
@@ -25,7 +25,7 @@ export function DonationCampaignAdministration() {
   useEffect(() => {
     const request = new AbortController()
     void api<{ data: AdministrativeCampaign }>(administrationEndpoint, { signal: request.signal })
-      .then(({ data }) => setCampaign(data))
+      .then(({ data }) => { if (!request.signal.aborted) setCampaign(data) })
       .catch(() => { if (!request.signal.aborted) setError('No se pudo cargar la campaña.') })
       .finally(() => { if (!request.signal.aborted) setLoading(false) })
     return () => request.abort()
@@ -33,20 +33,25 @@ export function DonationCampaignAdministration() {
 
   useEffect(() => {
     const request = new AbortController()
-    void api<{ data: GoalHistory }>(`${administrationEndpoint}/goal-history?page=${page}`, { signal: request.signal })
-      .then(({ data }) => { setHistory(data); setHistoryFailed(false) })
+    void api<{ data: GoalHistory }>(`${administrationEndpoint}/goal-history?page=${historyRequest.page}`, { signal: request.signal })
+      .then(({ data }) => { if (!request.signal.aborted) setHistory(data) })
       .catch(() => { if (!request.signal.aborted) setHistoryFailed(true) })
       .finally(() => { if (!request.signal.aborted) setHistoryLoading(false) })
     return () => request.abort()
-  }, [page, revision])
+  }, [historyRequest])
+
+  function loadHistory(page: number) {
+    setHistoryLoading(true)
+    setHistoryFailed(false)
+    setHistoryRequest({ page })
+  }
 
   function reload() {
     setLoading(true)
-    setHistoryLoading(true)
+    loadHistory(1)
     setError('')
     setNotice('')
     setDirty(false)
-    setPage(1)
     setRevision((value) => value + 1)
   }
 
@@ -61,8 +66,7 @@ export function DonationCampaignAdministration() {
       setDirty(false)
       setNotice(message)
       if (method === 'PATCH' && campaign.status === 'published') {
-        setHistoryLoading(true)
-        setPage(1)
+        loadHistory(1)
         setRevision((value) => value + 1)
       }
     } catch (reason) {
@@ -113,12 +117,15 @@ export function DonationCampaignAdministration() {
       </>}
       <section className="campaign-history" aria-labelledby="campaign-history-title" aria-busy={historyLoading}>
         <h2 id="campaign-history-title">Historial de cambios de meta</h2>
-        {historyLoading ? <p role="status">Cargando historial…</p> : historyFailed ? <p className="alert" role="alert">No se pudo cargar el historial.</p> : history?.entries.length
+        {historyLoading && <p role="status">Cargando historial…</p>}
+        {historyFailed && <p className="alert" role="alert">No se pudo cargar la página {historyRequest.page} del historial. <button type="button" className="text-button" onClick={() => loadHistory(historyRequest.page)}>Reintentar historial</button></p>}
+        {history && (history.entries.length
           ? <ol>{history.entries.map((entry) => <li key={entry.id}><strong className="campaign-figures">De {formatCampaignAmount(entry.old_goal_minor)} a {formatCampaignAmount(entry.new_goal_minor)}</strong><small><time dateTime={entry.created_at}>{formatTimestamp(entry.created_at)}</time> · {entry.actor_id === null ? 'Sin cuenta identificada' : `Cuenta n.º ${entry.actor_id}`}</small></li>)}</ol>
-          : <p>Todavía no hay cambios de meta posteriores a la publicación.</p>}
-        {history && (page > 1 || history.has_more) && <nav className="form-actions" aria-label="Páginas del historial">
-          <button type="button" className="secondary-button" disabled={historyLoading || page === 1} onClick={() => { setHistoryLoading(true); setPage(page - 1) }}>Anterior</button>
-          <button type="button" className="secondary-button" disabled={historyLoading || !history.has_more} onClick={() => { setHistoryLoading(true); setPage(page + 1) }}>Siguiente</button>
+          : <p>{history.page === 1 ? 'Todavía no hay cambios de meta posteriores a la publicación.' : 'No hay cambios de meta en esta página.'}</p>)}
+        {history && (history.page > 1 || history.has_more) && <nav className="form-actions" aria-label="Páginas del historial">
+          <span aria-live="polite">Página {history.page}</span>
+          <button type="button" className="secondary-button" disabled={historyLoading || history.page === 1} onClick={() => loadHistory(history.page - 1)}>Anterior</button>
+          <button type="button" className="secondary-button" disabled={historyLoading || !history.has_more} onClick={() => loadHistory(history.page + 1)}>Siguiente</button>
         </nav>}
       </section>
     </>}

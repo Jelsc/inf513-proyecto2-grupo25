@@ -8,6 +8,8 @@ import { getDemoNewsCover, getDemoProductCover } from './demo-covers'
 import { PublicNavigation } from './RepositoryNavigation'
 import { formatTimestampDate } from './repository-dates'
 
+export type NewsPhoto = { id: string; alt_text: string | null }
+
 export type NewsItem = {
   id: number
   title: string
@@ -17,6 +19,7 @@ export type NewsItem = {
   status: 'draft' | 'published'
   published_at: string | null
   updated_at: string
+  photos?: NewsPhoto[]
 }
 
 type PortalData = {

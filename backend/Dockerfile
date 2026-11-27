@@ -2,8 +2,9 @@ FROM composer:2 AS composer
 
 FROM php:8.4-fpm-alpine3.22
 
-RUN apk add --no-cache postgresql-dev postgresql17-client libzip-dev \
-    && docker-php-ext-install pdo_pgsql zip
+RUN apk add --no-cache postgresql-dev postgresql17-client libzip-dev libpng-dev libjpeg-turbo-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_pgsql zip gd
 
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 WORKDIR /var/www/html

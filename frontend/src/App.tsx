@@ -12,7 +12,7 @@ import { ActionAudit } from './ActionAudit'
 import { BackupAdministration } from './BackupAdministration'
 import { DonationCampaignAdministration } from './DonationCampaignAdministration'
 import { GovernanceSettings } from './GovernanceSettings'
-import { api } from './api'
+import { api, ApiError } from './api'
 import { LoginForm } from './LoginForm'
 import { PasswordRecovery } from './PasswordRecovery'
 import { NewsAdministration } from './NewsAdministration'
@@ -41,7 +41,9 @@ function canManageAccount(actor: Account, target: Account) {
   return actor.id !== target.id && (target.role === 'teacher' || target.role === 'student' || (actor.role === 'administrator' && target.role === 'administrative_staff'))
 }
 
-export function SignedInShell({ identity, subtitle, onLogout, navigation, children }: { identity: Account; subtitle: string; page: string; onLogout: () => void; navigation: ReactNode; children: ReactNode }) {
+type LogoutControl = { run: () => void; pending: boolean; failed: boolean }
+
+export function SignedInShell({ identity, subtitle, logout, navigation, children }: { identity: Account; subtitle: string; page: string; logout: LogoutControl; navigation: ReactNode; children: ReactNode }) {
   const drawer = useRef<HTMLDialogElement>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const initials = identity.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toLocaleUpperCase()
@@ -64,8 +66,9 @@ export function SignedInShell({ identity, subtitle, onLogout, navigation, childr
     <InstitutionalBrand className="signed-in-brand" />
     <div className="signed-in-identity"><span className="avatar" aria-hidden="true">{initials}</span><span>{identity.name}<small>{roleName[identity.role]}</small></span></div>
     <nav aria-label="Navegación de trabajo" onClick={(event) => { if ((event.target as Element).closest('button, a')) setDrawerOpen(false) }}>{navigation}</nav>
-    <div className="signed-in-sidebar-bottom"><a href="/portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-5-5 5 5-5 5" /></svg>Ver portal público</a><button type="button" onClick={onLogout}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5m4-4 4-4-4-4m4 4H9" /></svg>Cerrar sesión</button></div>
+    <div className="signed-in-sidebar-bottom"><a href="/portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-5-5 5 5-5 5" /></svg>Ver portal público</a><button type="button" disabled={logout.pending} onClick={logout.run}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5m4-4 4-4-4-4m4 4H9" /></svg>{logout.pending ? 'Cerrando sesión…' : 'Cerrar sesión'}</button></div>
   </>
+  const logoutStatus = logout.pending ? <p role="status">Cerrando sesión…</p> : logout.failed && <div className="alert"><span role="alert">No se pudo confirmar el cierre de sesión.</span> <button type="button" className="text-button" onClick={logout.run}>Reintentar cierre de sesión</button></div>
   return <main className="signed-in-shell">
     <aside className="signed-in-sidebar signed-in-sidebar--desktop">{sidebar}</aside>
     <dialog ref={drawer} id="workspace-drawer" className="workspace-drawer" aria-label="Menú de trabajo" onCancel={() => setDrawerOpen(false)} onClose={() => setDrawerOpen(false)} onKeyDown={(event) => {
@@ -75,10 +78,14 @@ export function SignedInShell({ identity, subtitle, onLogout, navigation, childr
       if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus() }
     }} onClick={(event) => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setDrawerOpen(false) } }}>
-      <div className="signed-in-sidebar"><button type="button" className="workspace-menu-close" onClick={() => setDrawerOpen(false)} autoFocus>Cerrar menú</button>{sidebar}</div>
+      <div className="signed-in-sidebar"><button type="button" className="workspace-menu-close" onClick={() => setDrawerOpen(false)} autoFocus>Cerrar menú</button>{sidebar}{drawerOpen && logoutStatus}</div>
     </dialog>
-    <section className="signed-in-main"><header className="signed-in-topbar"><button type="button" className="workspace-menu-toggle" aria-label="Abrir menú de trabajo" aria-controls="workspace-drawer" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button><div><strong>Repositorio Digital</strong><small>{subtitle}</small></div><span className="signed-in-current-user avatar" aria-label={identity.name}>{initials}</span></header><div className="signed-in-content">{children}</div></section>
+    <section className="signed-in-main"><header className="signed-in-topbar"><button type="button" className="workspace-menu-toggle" aria-label="Abrir menú de trabajo" aria-controls="workspace-drawer" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button><div><strong>Repositorio Digital</strong><small>{subtitle}</small></div><span className="signed-in-current-user avatar" aria-label={identity.name}>{initials}</span></header><div className="signed-in-content">{!drawerOpen && logoutStatus}{children}</div></section>
   </main>
+}
+
+function decodeNewsSlug(pathname: string) {
+  try { return decodeURIComponent(pathname.slice('/news/'.length)) } catch { return null }
 }
 
 function App() {
@@ -93,8 +100,15 @@ function App() {
   const [accountFormGeneration, setAccountFormGeneration] = useState(0)
   const [search, setSearch] = useState('')
   const [pathname, setPathname] = useState(window.location.pathname)
-  const [requestedSection, setAdminSection] = useState<AdminSection>('dashboard')
-  const [memberSection, setMemberSection] = useState<'dashboard' | 'catalog' | 'modules'>('dashboard')
+  const [moduleFromUrl] = useState<'research' | 'extension' | undefined>(() => {
+    const module = new URLSearchParams(window.location.search).get('module')
+    return window.location.pathname === '/' && (module === 'research' || module === 'extension') ? module : undefined
+  })
+  const [requestedSection, setAdminSection] = useState<AdminSection>(moduleFromUrl ? 'modules' : 'dashboard')
+  const [memberSection, setMemberSection] = useState<'dashboard' | 'catalog' | 'modules'>(moduleFromUrl ? 'modules' : 'dashboard')
+  const [logoutState, setLogoutState] = useState<'idle' | 'pending' | 'failed'>('idle')
+  const logoutInFlight = useRef(false)
+  const refreshLogoutCsrf = useRef(false)
   const [startProductCreation, setStartProductCreation] = useState(false)
   const [menuItems, setMenuItems] = useState<MenuItem[]>([])
   const isMaster = identity?.role === 'administrator'
@@ -161,9 +175,26 @@ function App() {
   }
 
   async function logout() {
-    try { await api('/api/logout', { method: 'POST' }) } finally {
-      setIdentity(null); setAccounts([]); setEditing(null); setAccountEditorOpen(false); setAdminSection('dashboard'); setMenuItems([]); setSearch('')
+    if (logoutInFlight.current) return
+    logoutInFlight.current = true
+    setLogoutState('pending')
+    try {
+      if (refreshLogoutCsrf.current) await fetch('/sanctum/csrf-cookie', { credentials: 'include' })
+      await api('/api/logout', { method: 'POST' })
+    } catch (reason) {
+      let expired = reason instanceof ApiError && reason.status === 401
+      if (reason instanceof ApiError && reason.status === 419) {
+        refreshLogoutCsrf.current = true
+        try { await api('/api/user') }
+        catch (verification) { expired = verification instanceof ApiError && verification.status === 401 }
+      }
+      if (!expired) { setLogoutState('failed'); return }
+    } finally {
+      logoutInFlight.current = false
     }
+    refreshLogoutCsrf.current = false
+    setLogoutState('idle')
+    setIdentity(null); setAccounts([]); setEditing(null); setAccountEditorOpen(false); setAdminSection('dashboard'); setMenuItems([]); setSearch('')
   }
 
   async function saveAccount(event: FormEvent<HTMLFormElement>) {
@@ -194,14 +225,15 @@ function App() {
   if (pathname === '/forgot-password' || pathname === '/reset-password') return <PasswordRecovery reset={pathname === '/reset-password'} />
   if (!identity && pathname === '/login') return <LoginForm error={error} saving={saving} onSubmit={(event) => void login(event)} onClose={() => { setError(''); window.history.pushState({}, '', '/'); setPathname('/') }} />
   if (pathname.startsWith('/products/')) return <PublicProductDetail key={pathname} code={pathname.slice('/products/'.length)} onLogin={() => { window.history.pushState({}, '', '/login'); setPathname('/login') }} />
-  if (pathname.startsWith('/news/')) return <PublicNewsDetail key={pathname} slug={decodeURIComponent(pathname.slice('/news/'.length))} />
+  if (pathname.startsWith('/news/')) return <PublicNewsDetail key={pathname} slug={decodeNewsSlug(pathname)} />
   if (pathname === '/campana') return <PublicDonationCampaign />
-  if (identity?.role !== 'administrative_staff' && (pathname.startsWith('/research/projects/') || pathname.startsWith('/extension/records/'))) return identity ? <SignedInShell identity={identity} subtitle={identity.role === 'administrator' ? 'Administración del sistema' : 'Espacio de autoría'} page="research-extension" onLogout={() => void logout()} navigation={<><a className="nav-link" href="/">{identity.role === 'administrator' ? 'Panel general' : 'Resumen'}</a><span className="nav-current" aria-current="page">Investigación y extensión</span></>}><ResearchExtensionModules identity={identity} detailRoute={pathname} /></SignedInShell> : <PublicPortal onLogin={() => { window.history.pushState({}, '', '/login'); setPathname('/login') }} />
+  const logoutControl = { run: () => void logout(), pending: logoutState === 'pending', failed: logoutState === 'failed' }
+  if (identity?.role !== 'administrative_staff' && (pathname.startsWith('/research/projects/') || pathname.startsWith('/extension/records/'))) return identity ? <SignedInShell identity={identity} subtitle={identity.role === 'administrator' ? 'Administración del sistema' : 'Espacio de autoría'} page="research-extension" logout={logoutControl} navigation={<><a className="nav-link" href="/">{identity.role === 'administrator' ? 'Panel general' : 'Resumen'}</a><span className="nav-current" aria-current="page">Investigación y extensión</span></>}><ResearchExtensionModules key={pathname} identity={identity} detailRoute={pathname} /></SignedInShell> : <PublicPortal onLogin={() => { window.history.pushState({}, '', '/login'); setPathname('/login') }} />
   if (pathname === '/search') return <PublicPortal searchOnly onLogin={() => { setError(''); window.history.pushState({}, '', '/login'); setPathname('/login') }} />
   if (pathname === '/portal') return <PublicPortal onLogin={() => { setError(''); window.history.pushState({}, '', identity ? '/' : '/login'); setPathname(identity ? '/' : '/login') }} />
   if (!identity) return <PublicPortal searchOnly={pathname === '/search'} onLogin={() => { setError(''); window.history.pushState({}, '', '/login'); setPathname('/login') }} />
 
-   if (identity.role !== 'administrator' && identity.role !== 'administrative_staff') return <SignedInShell identity={identity} subtitle="Espacio de autoría" page={`member-${memberSection === 'catalog' ? 'catalog' : 'research-extension'}`} onLogout={() => void logout()} navigation={<><button type="button" className={memberSection === 'dashboard' ? 'nav-current' : 'nav-link'} aria-current={memberSection === 'dashboard' ? 'page' : undefined} onClick={() => setMemberSection('dashboard')}>Resumen</button>{menuItems.filter((item) => item.route_key === 'catalog' || item.route_key === 'research-extension').map((item) => { const section = item.route_key === 'catalog' ? 'catalog' : 'modules'; return <button key={item.route_key} type="button" className={memberSection === section ? 'nav-current' : 'nav-link'} aria-current={memberSection === section ? 'page' : undefined} onClick={() => { setStartProductCreation(false); setMemberSection(section) }}>{item.label}</button> })}</>}>{memberSection === 'dashboard' ? <AuthorWorkspace identity={identity} onCatalog={() => { setStartProductCreation(false); setMemberSection('catalog') }} onCreate={() => { setStartProductCreation(true); setMemberSection('catalog') }} onResearch={() => setMemberSection('modules')} /> : memberSection === 'catalog' ? <ProductCatalog identity={identity} initialCreate={startProductCreation} /> : <ResearchExtensionModules identity={identity} />}</SignedInShell>
+   if (identity.role !== 'administrator' && identity.role !== 'administrative_staff') return <SignedInShell identity={identity} subtitle="Espacio de autoría" page={`member-${memberSection === 'catalog' ? 'catalog' : 'research-extension'}`} logout={logoutControl} navigation={<><button type="button" className={memberSection === 'dashboard' ? 'nav-current' : 'nav-link'} aria-current={memberSection === 'dashboard' ? 'page' : undefined} onClick={() => setMemberSection('dashboard')}>Resumen</button>{menuItems.filter((item) => item.route_key === 'catalog' || item.route_key === 'research-extension').map((item) => { const section = item.route_key === 'catalog' ? 'catalog' : 'modules'; return <button key={item.route_key} type="button" className={memberSection === section ? 'nav-current' : 'nav-link'} aria-current={memberSection === section ? 'page' : undefined} onClick={() => { setStartProductCreation(false); setMemberSection(section) }}>{item.label}</button> })}</>}>{memberSection === 'dashboard' ? <AuthorWorkspace identity={identity} onCatalog={() => { setStartProductCreation(false); setMemberSection('catalog') }} onCreate={() => { setStartProductCreation(true); setMemberSection('catalog') }} onResearch={() => setMemberSection('modules')} /> : memberSection === 'catalog' ? <ProductCatalog identity={identity} initialCreate={startProductCreation} /> : <ResearchExtensionModules identity={identity} initialModule={moduleFromUrl} />}</SignedInShell>
 
   function navigateAdmin(section: AdminSection) {
     if (!allowedSections.includes(section)) return
@@ -219,9 +251,9 @@ function App() {
     : !editing && isMaster ? [...memberRoles, 'administrative_staff'] as const : memberRoles
   const canEnterCredentials = !editing || isMaster
 
-  return <SignedInShell identity={identity} subtitle={isStaff ? 'Operación del repositorio' : 'Administración del sistema'} page={`admin-${adminSection === 'modules' ? 'research-extension' : adminSection}`} onLogout={() => void logout()} navigation={adminNavigation}>
+  return <SignedInShell identity={identity} subtitle={isStaff ? 'Operación del repositorio' : 'Administración del sistema'} page={`admin-${adminSection === 'modules' ? 'research-extension' : adminSection}`} logout={logoutControl} navigation={adminNavigation}>
         {adminSection === 'campaign' && <DonationCampaignAdministration />}
-        {adminSection === 'dashboard' ? <AdminDashboard allowedSections={allowedSections} onNavigate={navigateAdmin} /> : adminSection === 'review' ? <section className="content editorial-review-screen"><div className="page-heading"><div><h1>{isStaff ? 'Revisión editorial' : 'Revisión y publicación'}</h1><p className="muted">Revisá los productos enviados y registrá decisiones en su historial.</p></div></div><ProductReviewQueue identity={identity} onChanged={() => undefined} /></section> : adminSection === 'settings' && identity.role === 'administrator' ? <GovernanceSettings /> : adminSection === 'audit' ? <ActionAudit scoped={isStaff} /> : adminSection === 'backups' && identity.role === 'administrator' ? <BackupAdministration /> : adminSection === 'reports' ? <RepositoryReports showRestrictedReports={isMaster} /> : adminSection === 'news' && (isMaster || isStaff) ? <NewsAdministration /> : adminSection === 'catalog' && identity.role === 'administrator' ? <ProductCatalog identity={identity} /> : adminSection === 'modules' && identity.role === 'administrator' ? <ResearchExtensionModules identity={identity} /> : showAccounts && <>
+        {adminSection === 'dashboard' ? <AdminDashboard allowedSections={allowedSections} onNavigate={navigateAdmin} /> : adminSection === 'review' ? <section className="content editorial-review-screen"><div className="page-heading"><div><h1>{isStaff ? 'Revisión editorial' : 'Revisión y publicación'}</h1><p className="muted">Revisá los productos enviados y registrá decisiones en su historial.</p></div></div><ProductReviewQueue identity={identity} onChanged={() => undefined} /></section> : adminSection === 'settings' && identity.role === 'administrator' ? <GovernanceSettings /> : adminSection === 'audit' ? <ActionAudit scoped={isStaff} /> : adminSection === 'backups' && identity.role === 'administrator' ? <BackupAdministration /> : adminSection === 'reports' ? <RepositoryReports showRestrictedReports={isMaster} /> : adminSection === 'news' && (isMaster || isStaff) ? <NewsAdministration /> : adminSection === 'catalog' && identity.role === 'administrator' ? <ProductCatalog identity={identity} /> : adminSection === 'modules' && identity.role === 'administrator' ? <ResearchExtensionModules identity={identity} initialModule={moduleFromUrl} /> : showAccounts && <>
        <section className="content" id="usuarios"><div className="page-heading"><div><h1>Usuarios</h1><p className="muted">{isStaff ? 'Administrá las cuentas de docentes y estudiantes.' : 'Administrá las cuentas y sus perfiles institucionales.'}</p></div><span className="count" aria-live="polite">{visibleAccounts.length} {visibleAccounts.length === 1 ? 'cuenta' : 'cuentas'}</span></div>
       {error && <p className="alert" role="alert">{error}</p>}
       {!accountEditorOpen && <div className="creation-toolbar"><button className="primary-button" type="button" onClick={() => setAccountEditorOpen(true)}>Crear o continuar cuenta</button></div>}

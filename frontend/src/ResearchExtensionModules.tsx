@@ -44,9 +44,9 @@ type CatalogProduct = { id: number; code: string; title: string }
 type PageMeta = { current_page: number; last_page: number; total: number }
 type ModuleKind = 'research' | 'extension'
 
-export function ResearchExtensionModules({ identity, detailRoute }: { identity: ModuleIdentity; detailRoute?: string }) {
+export function ResearchExtensionModules({ identity, detailRoute, initialModule = 'research' }: { identity: ModuleIdentity; detailRoute?: string; initialModule?: ModuleKind }) {
   const administrator = identity.role === 'administrator'
-  const [module, setModule] = useState<ModuleKind>('research')
+  const [module, setModule] = useState<ModuleKind>(initialModule)
   const [projects, setProjects] = useState<ResearchProject[]>([])
   const [activities, setActivities] = useState<ExtensionRecord[]>([])
   const [researchLines, setResearchLines] = useState<ResearchLine[]>([])
@@ -78,7 +78,7 @@ export function ResearchExtensionModules({ identity, detailRoute }: { identity: 
     const id = detailRoute.split('/').pop()
     const controller = new AbortController()
     void api<{ data: ResearchProject | ExtensionRecord }>(`/api/${research ? 'research/projects' : 'extension/records'}/${encodeURIComponent(id ?? '')}`, { signal: controller.signal })
-      .then((result) => setDetail(result.data))
+        .then((result) => { if (!controller.signal.aborted) setDetail(result.data) })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setDetailError(reason instanceof Error ? reason.message : 'No se pudo cargar el registro.') })
       .finally(() => { if (!controller.signal.aborted) setDetailLoading(false) })
     return () => controller.abort()
@@ -270,7 +270,7 @@ export function ResearchExtensionModules({ identity, detailRoute }: { identity: 
   return <section className="research-extension-workspace" aria-labelledby="modules-heading">
     {detailRoute ? <section className="module-detail-page" aria-labelledby="module-detail-title">
       <nav className="news-breadcrumb" aria-label="Ruta de navegación"><a href="/">Inicio</a><span>/</span><span>{detailRoute.startsWith('/research/projects/') ? 'Investigación' : 'Extensión y vinculación'}</span><span>/</span><span aria-current="page">Detalle</span></nav>
-      <a className="public-back-link" href="/" onClick={(event) => { if (window.history.length > 1) { event.preventDefault(); window.history.back() } }}>Volver a módulos académicos</a>
+      <a className="public-back-link" href={`/?module=${detailRoute.startsWith('/research/projects/') ? 'research' : 'extension'}`}>Volver a módulos académicos</a>
       {detailLoading ? <p className="module-state" role="status" aria-busy="true">Cargando registro…</p> : detailError || !detail ? <section className="public-not-found"><h1>Registro no disponible</h1><p>{detailError || 'No se encontró el registro solicitado.'}</p></section> : <article className="module-detail-record">
         <p className="eyebrow">{detailRoute.startsWith('/research/projects/') ? 'Proyecto de investigación' : 'Extensión y vinculación'} · {detail.status === 'draft' ? 'Borrador' : detail.status}</p>
         <h1 id="module-detail-title">{detail.title}</h1>

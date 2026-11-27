@@ -1,38 +1,44 @@
-# Academic Repository
+# Repositorio Académico
 
-Academic repository for research, extension, linkage and academic production. Start the React frontend, Laravel API and PostgreSQL with [Docker Compose](#start-with-docker-compose) or [run them natively](#start-without-docker).
+Repositorio académico para investigación, extensión, vinculación y producción académica. Inicia el frontend en React, la API en Laravel y PostgreSQL con [Docker Compose](#iniciar-con-docker-compose) o [ejecútalos de forma nativa](#iniciar-sin-docker).
 
-## Start with Docker Compose
+## Iniciar con Docker Compose
 
-Requirements: Docker Desktop or Docker Engine with Compose v2 and port `8081` available. Run from the repository root in PowerShell.
+Requisitos: Docker Desktop o Docker Engine con Compose v2 y el puerto `8081` disponible. Ejecuta desde la raíz del repositorio en PowerShell.
 
 ```powershell
 if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
-Set `APP_URL` and `FRONTEND_ORIGIN` to `http://localhost:8081` in `backend/.env`. Compose uses `POSTGRES_*` to configure the local database and connects the API to `DB_HOST=db`. Keep an existing database's credentials; choose a private password before initializing a new one.
+Configura `APP_URL` y `FRONTEND_ORIGIN` con `http://localhost:8081` en `backend/.env`. Compose utiliza `POSTGRES_*` para configurar la base de datos local y conecta la API a `DB_HOST=db`. Conserva las credenciales de una base de datos existente; elige una contraseña privada antes de inicializar una nueva.
 
-**Only if `APP_KEY` is blank on a new installation**, build the API image and generate a key:
+**Solo si `APP_KEY` está vacía en una instalación nueva**, construye la imagen de la API y genera una clave:
 
 ```powershell
 docker compose --env-file backend/.env build api
 docker compose --env-file backend/.env run --rm --no-deps -T api php artisan key:generate --show
 ```
 
-`--show` prints the key without writing the file. Save it privately as `APP_KEY` in `backend/.env` before starting the stack. Preserve the existing key when updating or moving an installation; changing it can make encrypted data unreadable.
+`--show` imprime la clave sin escribir el archivo. Guárdala de forma privada como `APP_KEY` en `backend/.env` antes de iniciar el stack. Conserva la clave existente al actualizar o mover una instalación; cambiarla puede hacer que los datos cifrados sean ilegibles.
 
 ```powershell
 docker compose --env-file backend/.env up -d --build
 docker compose --env-file backend/.env exec -T api php artisan migrate --force
 ```
 
-Open <http://localhost:8081>. Startup does not run migrations or seed accounts. The migration command applies pending migrations without resetting the database.
+**Solo para la demo local**, después de `migrate`, crea las [cuentas de demostración](#cuentas-de-demostración-locales):
 
-## Start without Docker
+```powershell
+docker compose --env-file backend/.env exec -T -e DEMO_ACCOUNTS_ENABLED=1 api php artisan db:seed --class=LocalDemoAccountsSeeder --force
+```
 
-Install PHP 8.3 or newer, Composer 2, Node.js 22.12 or newer with npm, and PostgreSQL (Compose uses 17). Enable `pdo_pgsql` and PHP's usual Laravel extensions, including `mbstring`, `openssl`, `fileinfo`, DOM/XML and `session`. Enable `zip` and install `pg_dump` and `pg_restore` compatible with your PostgreSQL server if you use PostgreSQL backups. Enable `xmlwriter` for the PHP test suite.
+Abre <http://localhost:8081>. `up` no ejecuta migraciones y `migrate` no crea las cuentas de demostración.
 
-Create a local PostgreSQL database and a dedicated login role with permission to run migrations in its schema. Copy `backend/.env.example` to `backend/.env` if the file is absent. Set `DB_CONNECTION=pgsql` and the `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` for the native database. `POSTGRES_*` only configures Compose. For the local browser origin, set:
+## Iniciar sin Docker
+
+Instala PHP 8.3 o superior, Composer 2, Node.js 22.12 o superior con npm, y PostgreSQL (Compose utiliza 17). Habilita `pdo_pgsql` y las extensiones habituales de PHP para Laravel, incluyendo `mbstring`, `openssl`, `fileinfo`, DOM/XML y `session`. Habilita `zip` e instala `pg_dump` y `pg_restore` compatibles con tu servidor PostgreSQL si utilizas copias de seguridad de PostgreSQL. Habilita `xmlwriter` para la suite de pruebas de PHP.
+
+Crea una base de datos local de PostgreSQL y un rol de inicio de sesión dedicado con permisos para ejecutar migraciones en su esquema. Copia `backend/.env.example` a `backend/.env` si el archivo no existe. Configura `DB_CONNECTION=pgsql` junto con `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` y `DB_PASSWORD` para la base de datos nativa. `POSTGRES_*` solo configura Compose. Para el origen del navegador local, configura:
 
 ```dotenv
 APP_URL=http://127.0.0.1:5173
@@ -41,64 +47,71 @@ SANCTUM_STATEFUL_DOMAINS=127.0.0.1:5173
 SESSION_SECURE_COOKIE=false
 ```
 
-In the first terminal, from the repository root:
+En la primera terminal, desde la raíz del repositorio:
 
 ```powershell
 cd backend
 composer install
 composer check-platform-reqs
 php artisan config:clear
-# Run key:generate only on a new installation with a blank APP_KEY.
+# Ejecuta key:generate solo en una instalación nueva con APP_KEY vacía.
 php artisan key:generate
 php artisan migrate
+```
+
+**Solo para la demo local**, después de `migrate`, crea las [cuentas de demostración](#cuentas-de-demostración-locales) desde `backend/`:
+
+```powershell
+$env:DEMO_ACCOUNTS_ENABLED = '1'
+php artisan db:seed --class=LocalDemoAccountsSeeder
+Remove-Item Env:DEMO_ACCOUNTS_ENABLED
+```
+
+Luego, en la misma terminal y desde `backend/`, inicia la API:
+
+```powershell
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-In a second terminal, from the repository root:
+En una segunda terminal, desde la raíz del repositorio:
 
 ```powershell
 npm --prefix frontend ci
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open <http://127.0.0.1:5173>. Vite forwards `/api` and `/sanctum` to `http://127.0.0.1:8000`; keep requests on the frontend origin so Sanctum's session cookies work. If the API listens elsewhere, set `API_PROXY_TARGET` in the shell that starts Vite. See [private uploads and server deployment](#private-uploads-and-server-deployment) for disk and request limits.
+Abre <http://127.0.0.1:5173>. Vite reenvía `/api` y `/sanctum` a `http://127.0.0.1:8000`; mantén las solicitudes en el origen del frontend para que las cookies de sesión de Sanctum funcionen. Si la API escucha en otra dirección, configura `API_PROXY_TARGET` en la terminal donde se inicia Vite. Consulta [subidas privadas y despliegue en servidor](#subidas-privadas-y-despliegue-en-servidor) para los límites de disco y solicitudes.
 
-## Language and timezone
+## Idioma y zona horaria
 
-Laravel uses `APP_LOCALE=es` and `APP_FALLBACK_LOCALE=es`. `APP_DISPLAY_TIMEZONE=America/La_Paz` controls calendar rules such as audit date filters and the current production year. The frontend formats dates using `es-BO` and `America/La_Paz` by default, independent of the browser's timezone. Compose maps `FRONTEND_LOCALE` and `APP_DISPLAY_TIMEZONE` to the frontend. For native overrides, set the public `VITE_APP_LOCALE` and `VITE_APP_TIMEZONE` values in `frontend/.env.local` before starting Vite or building the frontend. Keep the frontend timezone aligned with `APP_DISPLAY_TIMEZONE`. Never put secrets in `VITE_*` variables.
+Laravel utiliza `APP_LOCALE=es` y `APP_FALLBACK_LOCALE=es`. `APP_DISPLAY_TIMEZONE=America/La_Paz` controla las reglas de calendario, tales como los filtros de fecha de auditoría y el año de producción actual. El frontend formatea las fechas utilizando `es-BO` y `America/La_Paz` por defecto, independientemente de la zona horaria del navegador. Compose mapea `FRONTEND_LOCALE` y `APP_DISPLAY_TIMEZONE` hacia el frontend. Para reemplazos nativos, configura los valores públicos `VITE_APP_LOCALE` y `VITE_APP_TIMEZONE` en `frontend/.env.local` antes de iniciar Vite o compilar el frontend. Mantén la zona horaria del frontend sincronizada con `APP_DISPLAY_TIMEZONE`. Nunca coloques secretos en variables `VITE_*`.
 
-Laravel's PHP runtime and its PostgreSQL connections remain in UTC. Existing `timestamp without time zone` values are UTC; changing the persistence clocks would reinterpret old timestamps or change SQL-generated defaults. This configuration applies only to Laravel's connections and does not change an external PostgreSQL server's global timezone or rewrite rows. Research and extension dates represent calendar days and are never shifted between timezones.
+El entorno de ejecución PHP de Laravel y sus conexiones a PostgreSQL permanecen en UTC. Los valores existentes de `timestamp without time zone` están en UTC; cambiar los relojes de persistencia reinterpretaría marcas de tiempo previas o modificaría los valores por defecto generados por SQL. Esta configuración se aplica únicamente a las conexiones de Laravel y no altera la zona horaria global de un servidor PostgreSQL externo ni reescribe filas. Las fechas de investigación y extensión representan días del calendario y nunca se desplazan entre zonas horarias.
 
-## Local demo accounts
+## Cuentas de demostración locales
 
-After starting the services and running migrations, opt in explicitly:
+Si acabas de recrear la base y no puedes iniciar sesión con una cuenta `@test.com`, verifica que ejecutaste el seeder de la guía [con Docker](#iniciar-con-docker-compose) o [sin Docker](#iniciar-sin-docker) **después de las migraciones**. Usa una base local descartable.
 
-```powershell
-docker compose --env-file backend/.env exec -T -e DEMO_ACCOUNTS_ENABLED=1 api php artisan db:seed --class=LocalDemoAccountsSeeder --force
-```
+Con `APP_ENV=local`, esto crea las cuentas faltantes con la contraseña `Demo123`:
 
-For a native setup, run `php artisan db:seed --class=LocalDemoAccountsSeeder` from `backend/` with `DEMO_ACCOUNTS_ENABLED=1` set in that process's environment. Use a disposable local database.
-
-With `APP_ENV=local`, this creates any missing accounts with password `Demo123`:
-
-| Email | Role |
+| Correo | Rol |
 | --- | --- |
 | `adminsuper@test.com` | `administrator` |
 | `admin@test.com` | `administrative_staff` |
 | `docente@test.com` | `teacher` |
 | `estudiante@test.com` | `student` |
 
-The opt-in applies to this command only. The seeder skips non-local environments and does not modify existing accounts, passwords, roles or active status. Consequently, if an email already exists, the listed password and role may not apply. Repeating the seeder is safe for these accounts. Omit the seeder command to skip demo accounts; doing so does not remove accounts created earlier.
+La habilitación aplica únicamente a este comando. El seeder omite entornos que no sean locales y no modifica cuentas existentes, contraseñas, roles ni el estado activo. Por consiguiente, si un correo ya existe, la contraseña y el rol listados podrían no aplicar. Repetir la ejecución del seeder es seguro para estas cuentas. Omite el comando del seeder para no generar cuentas de demostración; hacerlo no eliminará las cuentas creadas previamente.
 
-**Security:** These public credentials are only for isolated local demos. `APP_ENV=local` alone does not prevent network access or make real data safe. Never use local mode with a real or externally accessible deployment.
+**Seguridad:** Estas credenciales públicas son únicamente para demostraciones locales aisladas. `APP_ENV=local` por sí solo no previene el acceso por red ni hace que los datos reales sean seguros. Nunca utilices el modo local con un despliegue real o accesible externamente.
 
-## Private uploads and server deployment
+## Subidas privadas y despliegue en servidor
 
-Student and other academic uploads use Laravel's `academic_private` local disk. Files live on the server at `backend/storage/app/private/academic/products/<product-id>/`; PostgreSQL stores their metadata and relative paths. Downloads go through Laravel and its access rules, including for documents released to the public catalog.
+Las subidas de estudiantes y demás producciones académicas utilizan el disco local `academic_private` de Laravel. Los archivos residen en el servidor en `backend/storage/app/private/academic/products/<product-id>/`; PostgreSQL almacena sus metadatos y rutas relativas. Las descargas se gestionan a través de Laravel y sus reglas de acceso, incluso para los documentos liberados al catálogo público.
 
-For native local uploads, set `upload_max_filesize=20M` and `post_max_size=24M` in the PHP CLI configuration (`php --ini`). For a production deployment:
+Para subidas locales en entorno nativo, configura `upload_max_filesize=20M` y `post_max_size=24M` en la configuración de PHP CLI (`php --ini`). Para un despliegue en producción:
 
-1. **Prepare PostgreSQL and the environment.** Enable `pdo_pgsql` for PHP CLI and the web runtime. On the target PostgreSQL server, create a dedicated login role and a database it owns, or grant the role the database and schema permissions needed for Laravel migrations. Create `backend/.env` from `backend/.env.example`, then replace the deployment placeholders:
+1. **Preparar PostgreSQL y el entorno.** Habilita `pdo_pgsql` para PHP CLI y el entorno web. En el servidor PostgreSQL de destino, crea un rol de inicio de sesión dedicado y una base de datos de su propiedad, o concede al rol los permisos de base de datos y esquema necesarios para las migraciones de Laravel. Crea `backend/.env` a partir de `backend/.env.example` y sustituye los valores de marcador de posición para el despliegue:
 
    ```dotenv
    APP_NAME=AcademicRepository
@@ -117,15 +130,15 @@ For native local uploads, set `upload_max_filesize=20M` and `post_max_size=24M` 
    DB_PASSWORD=
    ```
 
-   Use `127.0.0.1` for PostgreSQL on the same host; for a remote database, set `DB_HOST` to its actual DNS name or IP and configure the required TLS settings, including `DB_SSLMODE`. Fill `DB_PASSWORD` in the server's environment file. `POSTGRES_*` is only for local Compose. Keep the existing `APP_KEY` when moving an installation; run `php artisan key:generate` from `backend/` only for a new installation with an empty key.
+   Utiliza `127.0.0.1` para PostgreSQL en el mismo host; para una base de datos remota, define `DB_HOST` con su nombre DNS o IP real y configura los parámetros TLS requeridos, incluyendo `DB_SSLMODE`. Completa `DB_PASSWORD` en el archivo de entorno del servidor. `POSTGRES_*` solo aplica a Compose local. Conserva el `APP_KEY` existente al mover una instalación; ejecuta `php artisan key:generate` desde `backend/` únicamente para una instalación nueva con una clave vacía.
 
-2. **Serve the app and persist uploads.** Install production PHP dependencies with `composer install --no-dev --optimize-autoloader` in `backend/`. Build the frontend with `npm --prefix frontend ci` and `npm --prefix frontend run build` from the repository root. Serve `frontend/dist` as the SPA and route `/api` and `/sanctum` to Laravel through `backend/public/index.php` on the same HTTPS origin. Use `backend/public` as Laravel's document root. Give the PHP service account write access to `backend/storage` and `backend/bootstrap/cache`. Keep `backend/storage` on persistent disk across releases and back it up alongside PostgreSQL. Never link or alias `storage/app/private` into a public web root. Laravel's `storage:link` only exposes `storage/app/public` and is unnecessary for academic uploads.
+2. **Servir la aplicación y persistir las subidas.** Instala las dependencias de producción de PHP con `composer install --no-dev --optimize-autoloader` en `backend/`. Compila el frontend con `npm --prefix frontend ci` y `npm --prefix frontend run build` desde la raíz del repositorio. Sirve `frontend/dist` como SPA y enruta `/api` y `/sanctum` hacia Laravel a través de `backend/public/index.php` bajo el mismo origen HTTPS. Utiliza `backend/public` como document root de Laravel. Otorga a la cuenta de servicio de PHP permisos de escritura en `backend/storage` y `backend/bootstrap/cache`. Mantén `backend/storage` en un disco persistente entre despliegues y realiza copias de seguridad junto con PostgreSQL. Nunca enlaces simbólicamente ni crees alias de `storage/app/private` hacia una raíz web pública. El comando `storage:link` de Laravel solo expone `storage/app/public` y es innecesario para las subidas académicas.
 
-3. **Set request limits and migrate.** In the PHP configuration used by the web runtime (for example, PHP-FPM), set `upload_max_filesize=20M` and `post_max_size=24M`. Set any web server or reverse proxy request-body limit to at least 24 MiB (for example, Nginx `client_max_body_size 24m;`) so multipart overhead fits, then reload the applicable services. From `backend/`, rebuild any cached configuration with `php artisan config:cache` before running `php artisan migrate --force` against the configured database.
+3. **Configurar límites de solicitudes y migrar.** En la configuración de PHP utilizada por el entorno de ejecución web (por ejemplo, PHP-FPM), define `upload_max_filesize=20M` y `post_max_size=24M`. Configura el límite de cuerpo de solicitud en el servidor web o proxy inverso en al menos 24 MiB (por ejemplo, en Nginx `client_max_body_size 24m;`) para acomodar la sobrecarga de multipart, y luego recarga los servicios correspondientes. Desde `backend/`, reconstruye la configuración en caché con `php artisan config:cache` antes de ejecutar `php artisan migrate --force` contra la base de datos configurada.
 
-## Checks
+## Verificaciones
 
-Run backend tests with `pdo_sqlite` enabled, using the default in-memory SQLite configuration. Never pass development database settings to the test suite.
+Ejecuta las pruebas del backend con `pdo_sqlite` habilitado, utilizando la configuración por defecto de SQLite en memoria. Nunca pases configuraciones de la base de datos de desarrollo a la suite de pruebas.
 
 ```powershell
 Push-Location backend
@@ -136,8 +149,8 @@ npm --prefix frontend run build
 docker compose --env-file backend/.env config --quiet
 ```
 
-Account recovery requires configured SMTP and trusted `FRONTEND_ORIGIN`. Dissemination uses a provisional declaration requiring institutional legal/all-author validation. Current restricted publications keep metadata public; their files remain owner/admin-only. Existing published records are backfilled consent-unverified with public downloads blocked.
+La recuperación de cuentas requiere SMTP configurado y un `FRONTEND_ORIGIN` de confianza. La difusión utiliza una declaración provisional que exige validación legal institucional o de todos los autores. Las publicaciones restringidas actuales mantienen los metadatos públicos; sus archivos permanecen accesibles únicamente para el propietario o administrador. Los registros publicados existentes se cargan sin verificación de consentimiento y con las descargas públicas bloqueadas.
 
-Backups require an independent archive encryption key; matching application-key custody is required for encrypted audit data. Recovery defaults disabled and only validates into a generated isolated database/file sandbox. It never performs live cutover. The source catalogue and keys must be preserved separately. Audit/backup retention horizons require institution-approved operator procedures; no automatic evidence destruction is implemented.
+Las copias de seguridad requieren una clave de cifrado de archivo independiente; se requiere la custodia de la clave de aplicación coincidente para los datos de auditoría cifrados. La recuperación viene deshabilitada por defecto y solo valida en un entorno aislado de pruebas (sandbox) de base de datos y archivos generado. Nunca realiza un cambio en vivo. El catálogo de origen y las claves deben preservarse por separado. Los horizontes de retención de auditoría y copias de seguridad requieren procedimientos de operador aprobados institucionalmente; no se implementa destrucción automática de evidencias.
 
-Local data persists in named `postgres_data` and `laravel_storage` volumes. `docker compose down --volumes` permanently removes those local database and uploaded-file volumes.
+Los datos locales persisten en los volúmenes nombrados `postgres_data` y `laravel_storage`. `docker compose down --volumes` elimina de forma permanente dichos volúmenes de base de datos local y archivos subidos.
