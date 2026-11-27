@@ -3,15 +3,15 @@ import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
 
 // UI contract fixture only. Backend feature tests exercise the real API/database.
-const server = spawn('npm', ['run', 'preview', '--', '--host', '127.0.0.1'], { stdio: 'ignore' })
-const origin = 'http://127.0.0.1:4173'
+const origin = 'http://127.0.0.1:4193'
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4193', '--strictPort'], { stdio: 'ignore' })
 let browser
 try {
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(origin)).ok) break } catch { /* Wait for the isolated preview. */ }
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   const errors = []
   page.on('pageerror', (error) => { errors.push(error.message); console.error('Browser fixture error:', error.message) })
@@ -76,7 +76,8 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(origin)
   await page.getByRole('button', { name: 'Catálogo académico', exact: true }).click()
-  await page.getByRole('button', { name: 'Archivos e historial', exact: true }).click()
+  await page.getByRole('button', { name: 'Publicación y versiones', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Publicación y versiones', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Crear nueva versión', exact: true }).click()
   const editor = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Metadatos de la versión candidata' }) })
   await editor.getByLabel('Título', { exact: true }).fill('Segunda versión académica')
@@ -101,7 +102,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.reload()
   await page.getByRole('button', { name: 'Catálogo académico', exact: true }).click()
-  await page.getByRole('button', { name: 'Archivos e historial', exact: true }).click()
+  await page.getByRole('button', { name: 'Publicación y versiones', exact: true }).click()
   await page.getByRole('button', { name: 'Aprobar versión', exact: true }).click()
   await page.getByRole('button', { name: 'Publicar nueva versión', exact: true }).click()
   await page.getByText('La operación quedó registrada.', { exact: true }).waitFor()

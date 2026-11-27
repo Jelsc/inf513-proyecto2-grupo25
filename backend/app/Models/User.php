@@ -50,6 +50,11 @@ class User extends Authenticatable
         return $this->is_active && ($this->isAdministrator() || $this->isAdministrativeStaff());
     }
 
+    public function canPublishCatalogProducts(): bool
+    {
+        return $this->is_active && ($this->isAdministrator() || $this->isAdministrativeStaff());
+    }
+
     public function canUseAuthorWorkspace(): bool
     {
         return $this->is_active && ($this->isAdministrator() || in_array($this->role, self::MEMBER_ROLES, true));

@@ -1,0 +1,71 @@
+.product-origin-editor,
+.product-origin-snapshot,
+.product-origin-review-content,
+.extension-product-picker {
+  display: grid;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.product-origin-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 36rem;
+}
+
+.product-origin-form label,
+.product-origin-field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.product-origin-form :is(input, select, textarea),
+.extension-product-picker input {
+  width: 100%;
+  min-width: 0;
+}
+
+.product-origin-form :is(input, select, textarea) {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.product-origin-form textarea {
+  resize: vertical;
+}
+
+.extension-product-picker label[hidden] {
+  display: none;
+}
+
+.product-origin-editor button,
+.extension-product-picker button {
+  justify-self: start;
+  white-space: normal;
+  text-align: start;
+}
+
+.product-origin-snapshot {
+  justify-items: start;
+  padding-block: 0.75rem;
+}
+
+.product-origin-review summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.product-origin-review-content {
+  margin-block: 0.75rem;
+}
+
+.product-origin-public {
+  overflow-wrap: anywhere;
+}

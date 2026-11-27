@@ -13,7 +13,7 @@ class ExtensionRecordController extends Controller
     public function show(Request $request, ExtensionRecord $record, ExtensionRecordService $records): JsonResponse
     {
         abort_unless($request->user()->isAdministrator() || $record->owner_id === $request->user()->id, 403);
-        $record->load(['type:id,name,is_active', 'participants']);
+        $record->load(['type:id,name,is_active', 'participants', 'products:id,code,title']);
 
         return response()->json(['data' => $records->present($record)]);
     }
@@ -32,6 +32,20 @@ class ExtensionRecordController extends Controller
                 'total' => $page->total(),
             ],
         ]);
+    }
+
+    public function productOptions(Request $request, ExtensionRecordService $records, ?ExtensionRecord $record = null): JsonResponse
+    {
+        $filters = $request->validate([
+            'search' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+        ]);
+        $page = $records->productOptions($request->user(), $record, $filters['search'] ?? null);
+
+        return response()->json(['data' => [
+            'items' => $page->items(),
+            'last_page' => $page->lastPage(),
+        ]])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, ExtensionRecordService $records): JsonResponse
@@ -60,6 +74,8 @@ class ExtensionRecordController extends Controller
             'organization_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'participants' => ['sometimes', 'array', 'max:50'],
             'participants.*' => ['required', 'string', 'max:200', 'distinct:ignore_case'],
+            'product_ids' => ['sometimes', 'array', 'max:50'],
+            'product_ids.*' => ['integer', 'distinct', 'min:1'],
             'start_date' => ['sometimes', 'nullable', 'date'],
             'end_date' => ['sometimes', 'nullable', 'date', 'after_or_equal:start_date'],
             'summary' => [...$required, 'string', 'max:5000'],
@@ -90,6 +106,7 @@ class ExtensionRecordController extends Controller
             'organization_name' => 'organización contraparte',
             'participants' => 'participantes',
             'participants.*' => 'participante',
+            'product_ids' => 'productos vinculados',
             'start_date' => 'fecha de inicio',
             'end_date' => 'fecha de finalización',
             'summary' => 'descripción',

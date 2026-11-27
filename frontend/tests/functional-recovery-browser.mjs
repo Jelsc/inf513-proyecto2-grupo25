@@ -188,20 +188,33 @@ async function verifyGoalHistory(page, state) {
 
 async function verifyEditorialAndPublication(page, state) {
   await navigate(page, 'Catálogo de prueba')
-  await named(page, 'Archivos e historial').click()
-  const editorial = page.getByRole('region', { name: 'Documentos e historial de QA-009' })
-  const publication = page.getByRole('region', { name: 'Publicación y versiones de QA-009' })
+  const priorCalls = state.calls.length
+  const filesTrigger = named(page, 'Archivos e historial')
+  await filesTrigger.click()
+  const filesDialog = page.getByRole('dialog', { name: 'Archivos e historial' })
+  const editorial = filesDialog.getByRole('region', { name: 'Documentos e historial de QA-009' })
+  assert(await filesDialog.getByRole('heading', { name: 'Archivos e historial' }).evaluate((heading) => heading === document.activeElement))
+  assert.equal(await named(filesDialog, 'Enviar a revisión').count(), 0)
+  assert.equal(callsFor(state, '/api/catalog/products/9/publication').length, 0)
   await visible(editorial.getByText('Nota editorial de prueba'))
   await visible(named(editorial, 'Reintentar documentos'))
   await hidden(editorial.getByText('No hay documentos adjuntos.'))
-  await visible(publication.getByRole('alert'))
-  await hidden(publication.getByText('Cargando publicación…'))
   await fitViewport(page)
 
   state.filesFail = false
   await named(editorial, 'Reintentar documentos').click()
   await visible(editorial.getByText('fixture.pdf'))
   assert.equal(callsFor(state, '/api/catalog/products/9/history').length, 1, 'File retry must leave editorial history alone')
+  await page.keyboard.press('Escape')
+  await hidden(filesDialog)
+  assert(await filesTrigger.evaluate((button) => button === document.activeElement))
+  assert.deepEqual(state.calls.slice(priorCalls).filter(({ path, method }) => path.startsWith('/api/catalog/products/') && method !== 'GET'), [])
+
+  await named(page, 'Publicación y versiones').click()
+  const publicationDialog = page.getByRole('dialog', { name: 'Publicación y versiones' })
+  const publication = publicationDialog.getByRole('region', { name: 'Publicación y versiones de QA-009' })
+  await visible(publication.getByRole('alert'))
+  await hidden(publication.getByText('Cargando publicación…'))
   state.publicationFail = false
   await named(publication, 'Reintentar publicación').click()
   await publication.getByText('Antes y después', { exact: true }).click()
@@ -220,8 +233,8 @@ async function verifyEditorialAndPublication(page, state) {
   await fitViewport(page)
 
   state.editorialFail = true
-  await named(page, 'Cerrar detalle').click()
-  await named(page, 'Archivos e historial').click()
+  await named(publicationDialog, 'Cerrar').click()
+  await filesTrigger.click()
   await visible(editorial.getByText('fixture.pdf'))
   await visible(named(editorial, 'Reintentar historial editorial'))
   await hidden(editorial.getByText('Todavía no hay movimientos editoriales.'))
@@ -229,6 +242,8 @@ async function verifyEditorialAndPublication(page, state) {
   state.editorialEmpty = true
   await named(editorial, 'Reintentar historial editorial').click()
   await visible(editorial.getByText('Todavía no hay movimientos editoriales.'))
+  await named(filesDialog, 'Cerrar').click()
+  await hidden(filesDialog)
 }
 
 async function verifySignout(page, state) {

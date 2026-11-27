@@ -23,6 +23,13 @@ class ExtensionRecordService
         return $this->records->paginate($user, $user->isAdministrator(), min(max($perPage, 1), 50));
     }
 
+    public function productOptions(User $user, ?ExtensionRecord $record, ?string $search): LengthAwarePaginator
+    {
+        abort_unless($record === null || $user->isAdministrator() || $record->owner_id === $user->id, 403);
+
+        return $this->records->productOptions($record?->owner_id ?? $user->id, $search);
+    }
+
     public function typesForSelection(): Collection
     {
         return $this->types->list(true);
@@ -36,11 +43,12 @@ class ExtensionRecordService
     public function create(User $owner, array $attributes): ExtensionRecord
     {
         $participants = $attributes['participants'] ?? [];
-        unset($attributes['participants']);
+        $productIds = $attributes['product_ids'] ?? [];
+        unset($attributes['participants'], $attributes['product_ids']);
         $this->assertValidPeriod($attributes);
         $this->assertActiveType((int) $attributes['extension_type_id']);
 
-        return $this->records->create($attributes, $owner, $participants);
+        return $this->records->create($attributes, $owner, $participants, $productIds);
     }
 
     public function update(User $user, ExtensionRecord $record, array $attributes): ExtensionRecord
@@ -48,7 +56,8 @@ class ExtensionRecordService
         abort_unless($user->isAdministrator() || $record->owner_id === $user->id, 403, 'Solo quien registró esta actividad o una persona administradora puede modificarla.');
 
         $participants = array_key_exists('participants', $attributes) ? ($attributes['participants'] ?? []) : null;
-        unset($attributes['participants'], $attributes['owner_id'], $attributes['status']);
+        $productIds = $attributes['product_ids'] ?? null;
+        unset($attributes['participants'], $attributes['product_ids'], $attributes['owner_id'], $attributes['status']);
         $this->assertValidPeriod(array_merge([
             'start_date' => $attributes['start_date'] ?? $record->start_date?->toDateString(),
             'end_date' => $attributes['end_date'] ?? $record->end_date?->toDateString(),
@@ -58,7 +67,7 @@ class ExtensionRecordService
             $this->assertActiveType((int) $attributes['extension_type_id']);
         }
 
-        return $this->records->update($record, $attributes, $participants);
+        return $this->records->update($record, $attributes, $participants, $productIds);
     }
 
     public function present(ExtensionRecord $record): array

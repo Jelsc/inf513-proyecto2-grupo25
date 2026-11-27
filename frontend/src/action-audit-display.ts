@@ -52,6 +52,7 @@ const actions = new Map<string, [string, string]>(Object.entries({
   'POST api/catalog/products/{product}/releases/{release}/file': ['Adjuntó un documento a una versión', 'Producto académico'],
   'POST api/catalog/products/{product}/releases/{release}/{action}': ['Registró una acción editorial sobre una versión', 'Producto académico'],
   'POST api/admin/catalog/products/{product}/releases/{release}/review/{action}': ['Registró una decisión editorial sobre una versión', 'Producto académico'],
+  'POST api/admin/catalog/products/{product}/releases/{release}/review/publish': ['Publicó una nueva versión', 'Producto académico'],
   'POST api/catalog/products/{product}/publication-requests': ['Solicitó un cambio de publicación', 'Producto académico'],
   'POST api/catalog/products/{product}/publication-requests/{changeRequest}/decision': ['Registró una decisión sobre una solicitud', 'Producto académico'],
   'POST api/catalog/products/{product}/withdraw': ['Retiró un producto de la publicación', 'Producto académico'],

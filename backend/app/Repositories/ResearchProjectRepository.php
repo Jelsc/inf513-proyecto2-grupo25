@@ -39,7 +39,11 @@ class ResearchProjectRepository
     public function update(ResearchProject $project, array $attributes, ?array $researchers, ?array $productIds): ResearchProject
     {
         return DB::transaction(function () use ($project, $attributes, $researchers, $productIds): ResearchProject {
+            $project = ResearchProject::query()->lockForUpdate()->findOrFail($project->id);
             $project->update($attributes);
+            if ($project->wasChanged(['title', 'summary'])) {
+                DB::table('academic_product_origins')->where('research_project_id', $project->id)->delete();
+            }
             if ($researchers !== null) {
                 $this->replaceResearchers($project, $researchers);
             }

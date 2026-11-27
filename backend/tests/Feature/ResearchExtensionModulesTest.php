@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicProduct;
 use App\Models\ExtensionType;
 use App\Models\News;
 use App\Models\ProductType;
@@ -10,6 +11,8 @@ use App\Models\SubjectArea;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ResearchExtensionModulesTest extends TestCase
@@ -104,6 +107,144 @@ class ResearchExtensionModulesTest extends TestCase
         $this->patchJson('/api/extension/records/'.$record->json('data.id'), ['title' => 'Registro conservado'])
             ->assertOk()->assertJsonPath('data.title', 'Registro conservado');
         $this->getJson('/api/extension/types')->assertJsonFragment(['name' => 'Programa piloto', 'is_active' => false]);
+    }
+
+    public function test_extension_links_and_product_options_follow_the_record_owner_even_for_administrator_edits(): void
+    {
+        $owner = User::factory()->create(['role' => 'teacher']);
+        $other = User::factory()->create(['role' => 'student']);
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $staff = User::factory()->create(['role' => User::STAFF_ROLE]);
+        $owned = $this->actingAs($owner)->postJson('/api/catalog/products', $this->productPayload())->assertCreated()->json('data');
+        $foreign = $this->actingAs($other)->postJson('/api/catalog/products', $this->productPayload())->assertCreated()->json('data');
+
+        $this->actingAs($owner)->getJson('/api/extension/product-options?search='.$owned['code'])->assertOk()
+            ->assertJsonPath('data.items', [array_intersect_key($owned, array_flip(['id', 'code', 'title']))]);
+        $this->getJson('/api/extension/product-options?search='.$foreign['code'])->assertOk()->assertJsonCount(0, 'data.items');
+        $this->postJson('/api/extension/records', $this->extensionPayload(['product_ids' => [$foreign['id']]]))
+            ->assertUnprocessable()->assertJsonValidationErrors('product_ids');
+        $record = $this->postJson('/api/extension/records', $this->extensionPayload(['product_ids' => [$owned['id']]]))
+            ->assertCreated()->assertJsonPath('data.products.0.id', $owned['id'])->json('data');
+        $path = '/api/extension/records/'.$record['id'];
+
+        $this->actingAs($other)->getJson($path.'/product-options')->assertForbidden();
+        $this->actingAs($staff)->getJson($path.'/product-options')->assertForbidden();
+        $this->actingAs($admin)->getJson($path.'/product-options')->assertOk()
+            ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.id', $owned['id']);
+        $this->patchJson($path, ['title' => 'Rejected transaction', 'product_ids' => [$foreign['id']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('product_ids');
+        $this->getJson($path)->assertOk()->assertJsonPath('data.title', $record['title'])
+            ->assertJsonPath('data.products.0.id', $owned['id']);
+        $this->patchJson($path, ['organization_name' => 'New partner'])->assertOk()
+            ->assertJsonPath('data.products.0.id', $owned['id']);
+        $this->patchJson($path, ['product_ids' => []])->assertOk()->assertJsonCount(0, 'data.products');
+    }
+
+    public function test_product_publication_and_origin_diffusion_are_independent_and_only_the_reviewed_text_is_public(): void
+    {
+        Storage::fake('academic_private');
+        $queue = '/api/admin/catalog/origin-review';
+        $this->getJson($queue)->assertUnauthorized();
+        $this->getJson('/api/extension/records/1/origins')->assertUnauthorized();
+        $owner = User::factory()->create(['role' => 'teacher']);
+        $other = User::factory()->create(['role' => 'student']);
+        $staff = User::factory()->create(['role' => User::STAFF_ROLE]);
+        $inactiveStaff = User::factory()->create(['role' => User::STAFF_ROLE, 'is_active' => false]);
+        $admin = User::factory()->create(['role' => 'administrator']);
+        $product = $this->actingAs($owner)->postJson('/api/catalog/products', $this->productPayload())->assertCreated()->json('data');
+        $catalog = '/api/catalog/products/'.$product['id'];
+        $editorial = '/api/admin/catalog/products/'.$product['id'];
+        $public = '/api/portal/products/'.$product['code'];
+        $activity = '/api/extension/records/'.$this->postJson('/api/extension/records', $this->extensionPayload([
+            'product_ids' => [$product['id']], 'organization_name' => 'Private partner',
+        ]))->assertCreated()->json('data.id');
+        $origins = $activity.'/origins';
+        $text = ['name' => 'Community workshop', 'summary' => 'A short public account of the workshop.'];
+        $payload = ['product_id' => $product['id'], ...$text];
+
+        $this->actingAs($other)->postJson($origins, $payload)->assertForbidden();
+        $this->getJson($queue)->assertForbidden();
+        $this->actingAs($admin)->postJson($origins, $payload)->assertForbidden();
+        $this->actingAs($owner)->postJson($origins, [...$payload, 'summary' => str_repeat('a', 501)])
+            ->assertUnprocessable()->assertJsonValidationErrors('summary');
+        $this->postJson($origins, [...$payload, 'product_id' => $product['id'] + 987])->assertUnprocessable();
+        $this->postJson($origins, [...$payload, 'status' => 'approved', 'note' => 'Internal note'])->assertCreated();
+        $origin = $this->getJson($origins)->assertOk()->assertJsonPath('data.0.status', 'pending')->json('data.0.id');
+        $decision = "$queue/$origin/decision";
+        $this->postJson($decision, ['decision' => 'approved'])->assertForbidden();
+
+        $this->actingAs($staff)->getJson($activity)->assertForbidden();
+        $this->getJson($origins)->assertForbidden();
+        $this->getJson($queue)->assertOk()->assertJsonCount(0, 'data.items');
+        $this->postJson($decision, ['decision' => 'approved'])->assertConflict();
+        $this->getJson($public)->assertNotFound();
+
+        $this->actingAs($owner)->post($catalog.'/files', ['file' => UploadedFile::fake()->create('document.pdf', 1, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated();
+        $this->postJson($catalog.'/authorization', [
+            'accepted' => true, 'declaration_version' => 'provisional-v1', 'access_mode' => 'restricted',
+        ])->assertOk();
+        $this->postJson($catalog.'/submit')->assertOk();
+        $this->actingAs($staff)->getJson($queue)->assertOk()->assertJsonPath('data.items', [
+            ['id' => $origin, 'product_code' => $product['code'], ...$text],
+        ]);
+        $this->actingAs($inactiveStaff)->getJson($queue)->assertUnauthorized();
+        $this->actingAs($staff)->postJson($editorial.'/approve')->assertOk();
+        $this->getJson($public)->assertNotFound();
+        $this->postJson($editorial.'/publish')->assertOk();
+        $this->getJson($public)->assertOk()->assertJsonMissingPath('data.origin');
+
+        $this->postJson($decision, ['decision' => 'approved', 'name' => 'Unreviewed replacement'])->assertNoContent();
+        $this->getJson($public)->assertOk()->assertJsonPath('data.origin', $text)
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertDontSee('Actividad de extensión interna')->assertDontSee('Private partner')
+            ->assertDontSee('Ana Gómez')->assertDontSee('Internal note')->assertDontSee($origin);
+        $this->getJson('/api/portal/products')->assertOk()->assertJsonMissingPath('data.0.origin');
+        $this->getJson('/api/portal/home')->assertOk()->assertJsonMissingPath('data.featured_academic_content.0.origin');
+        $this->postJson($decision, ['decision' => 'rejected'])->assertConflict();
+        $this->actingAs($owner)->postJson($origins, [...$payload, 'summary' => 'Unchecked replacement'])->assertConflict();
+        $this->deleteJson("$origins/$origin")->assertNoContent();
+        $this->getJson($public)->assertOk()->assertJsonMissingPath('data.origin');
+
+        $this->postJson($origins, [...$payload, 'name' => 'Another public snapshot'])->assertCreated();
+        $newOrigin = $this->getJson($origins)->assertOk()->json('data.0.id');
+        $this->actingAs($admin)->postJson($decision, ['decision' => 'approved'])->assertConflict();
+        $this->postJson("$queue/$newOrigin/decision", ['decision' => 'rejected'])->assertNoContent();
+        $this->getJson($public)->assertOk()->assertJsonMissingPath('data.origin');
+    }
+
+    public function test_research_edits_and_both_types_of_unlink_invalidate_diffusion_without_reapproving_new_text(): void
+    {
+        $owner = User::factory()->create(['role' => 'administrator']);
+        $staff = User::factory()->create(['role' => User::STAFF_ROLE]);
+        $product = $this->actingAs($owner)->postJson('/api/catalog/products', $this->productPayload())->assertCreated()->json('data');
+        AcademicProduct::query()->whereKey($product['id'])->update(['status' => 'published', 'published_at' => now()]);
+        $pivots = ['product_ids' => [$product['id']]];
+        $project = '/api/research/projects/'.$this->postJson('/api/research/projects', $this->researchPayload($pivots))->assertCreated()->json('data.id');
+        $activity = '/api/extension/records/'.$this->postJson('/api/extension/records', $this->extensionPayload($pivots))->assertCreated()->json('data.id');
+        $public = '/api/portal/products/'.$product['code'];
+        $payload = ['product_id' => $product['id'], 'name' => 'Public origin name', 'summary' => 'Public origin description'];
+        $queue = '/api/admin/catalog/origin-review';
+
+        foreach ([$project => ['summary' => 'New confidential research text'], $activity => ['title' => 'New private extension title']] as $source => $edit) {
+            $this->actingAs($owner)->postJson($source.'/origins', $payload)->assertCreated();
+            $id = $this->getJson($source.'/origins')->assertOk()->json('data.0.id');
+            $decision = "$queue/$id/decision";
+            $this->getJson($queue)->assertOk()->assertJsonCount(0, 'data.items');
+            $this->postJson($decision, ['decision' => 'approved'])->assertConflict();
+            $this->actingAs($staff)->postJson($decision, ['decision' => 'approved'])->assertNoContent();
+            $this->getJson($public)->assertOk()->assertJsonPath('data.origin.name', $payload['name']);
+            $this->actingAs($owner)->patchJson($source, $edit)->assertOk();
+            $this->getJson($public)->assertOk()->assertJsonMissingPath('data.origin');
+            $this->getJson($source.'/origins')->assertOk()->assertJsonCount(0, 'data');
+
+            $this->postJson($source.'/origins', $payload)->assertCreated();
+            $replacement = $this->getJson($source.'/origins')->assertOk()->json('data.0.id');
+            $this->actingAs($staff)->postJson("$queue/$replacement/decision", ['decision' => 'approved'])->assertNoContent();
+            $this->actingAs($owner)->patchJson($source, ['product_ids' => []])->assertOk();
+            $this->patchJson($source, $pivots)->assertOk();
+            $this->actingAs($staff)->postJson("$queue/$replacement/decision", ['decision' => 'approved'])->assertConflict();
+            $this->getJson($public)->assertOk()->assertJsonMissingPath('data.origin');
+        }
     }
 
     public function test_research_and_extension_metadata_validation_is_in_spanish(): void

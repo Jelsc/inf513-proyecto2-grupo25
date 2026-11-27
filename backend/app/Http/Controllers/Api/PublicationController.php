@@ -60,6 +60,13 @@ class PublicationController extends Controller
         return response()->json(['data' => $reviewed->only(['id', 'status'])]);
     }
 
+    public function publishCandidate(Request $request, AcademicProduct $product, int $release, PublicationService $service): JsonResponse
+    {
+        $published = $service->publishCandidate($request->user(), $product, $release);
+
+        return response()->json(['data' => $published->only(['id', 'status'])]);
+    }
+
     public function requestChange(Request $request, AcademicProduct $product, PublicationService $service)
     {
         $data = $request->validate([

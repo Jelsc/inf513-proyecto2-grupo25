@@ -22,8 +22,8 @@ const files: Record<string, unknown>[] = []
 const projects: Record<string, unknown>[] = [], activities: Record<string, unknown>[] = [], news: Record<string, unknown>[] = [], accounts: Record<string, unknown>[] = []
 if (flow === 'account-layout') accounts.push({ id: 501, name: 'Cuenta de prueba', email: 'fixture-member@example.invalid', role: 'student', is_active: true })
 const requests: { path: string; method: string; body: unknown }[] = []
-Object.assign(window, { fixtureRequests: requests, fixtureRejectNext: false })
-const fixtureWindow = window as unknown as { fixtureRejectNext: boolean }
+Object.assign(window, { fixtureRequests: requests, fixtureRejectNext: false, fixtureFailAuthorization: false, fixtureFailSubmission: false, fixtureDelaySubmission: false })
+const fixtureWindow = window as unknown as { fixtureRejectNext: boolean; fixtureFailAuthorization: boolean; fixtureFailSubmission: boolean; fixtureDelaySubmission: boolean }
 function response(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }) }
 
 window.fetch = async (input, options = {}) => {
@@ -41,7 +41,25 @@ window.fetch = async (input, options = {}) => {
       products.splice(0, products.length, product)
       return response({ data: product })
     }
-    if (path.endsWith('/files')) { files.push({ id: 1, original_name: body.file, size_bytes: 100, version: 1, is_active: true, is_primary: body.is_primary === '1', created_at: '2026-11-24' }); return response({ data: files[0] }) }
+    if (path.endsWith('/files')) {
+      const file = { id: files.length + 1, original_name: body.file, size_bytes: 100, version: 1, is_active: true, is_primary: body.is_primary === '1', created_at: '2026-11-24' }
+      files.push(file)
+      products[0].active_files_count = files.length
+      return response({ data: file })
+    }
+    if (path.endsWith('/authorization') && fixtureWindow.fixtureFailAuthorization) {
+      fixtureWindow.fixtureFailAuthorization = false
+      return response({ message: 'No se guardó la autorización de prueba.' }, 422)
+    }
+    if (path.endsWith('/submit')) {
+      if (fixtureWindow.fixtureDelaySubmission) await new Promise((resolve) => setTimeout(resolve, 500))
+      if (fixtureWindow.fixtureFailSubmission) {
+        fixtureWindow.fixtureFailSubmission = false
+        return response({ message: 'No se completó el envío de prueba.' }, 503)
+      }
+      products[0] = { ...products[0], status: 'in_review' }
+      return response({ data: products[0] })
+    }
     if (path.startsWith('/api/research/projects')) {
       const project = { ...body, id: 501, owner_id: 999, research_line: taxonomy, researchers: body.researchers.map((person: { name: string }, position: number) => ({ ...person, id: position + 1, position })), products: [], status: 'draft' }
       projects.splice(0, projects.length, project); return response({ data: project })

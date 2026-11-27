@@ -1,0 +1,40 @@
+.catalog-dialog {
+  width: min(720px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.catalog-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.catalog-dialog-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 12px;
+  margin-bottom: 20px;
+}
+.catalog-dialog-heading h2 { margin: 0; font-size: 1.35rem; }
+.catalog-dialog-heading p { grid-column: 1 / -1; margin: 8px 0 0; color: var(--muted); }
+.catalog-dialog .product-editorial-panel { grid-template-columns: minmax(0, 1fr); padding: 0; }
+.catalog-dialog .product-editorial-heading { padding: 0; border: 0; }
+.catalog-dialog .publication-form { grid-template-columns: minmax(0, 1fr); }
+.catalog-dialog .publication-lifecycle { margin: 0; }
+.catalog-dialog .publication-lifecycle > h4 { display: none; }
+.catalog-dialog .creation-review { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.catalog-dialog .creation-review > div:first-child { grid-column: 1 / -1; }
+.catalog-review-authorization { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+.catalog-review-authorization legend { padding: 0; font-weight: 700; }
+.catalog-review-authorization > p { margin-block: 8px; }
+.catalog-review-authorization .primary-file-choice { margin-top: 8px; }
+.catalog-review-status { margin-block: 12px; }
+.catalog-dialog .creation-actions { justify-content: flex-end; }
+
+@media (max-width: 540px) {
+  .catalog-dialog .creation-review { grid-template-columns: minmax(0, 1fr); }
+}

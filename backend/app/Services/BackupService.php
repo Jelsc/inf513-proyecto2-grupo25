@@ -117,6 +117,6 @@ class BackupService
     private function event(BackupRun $run, User $actor, string $operation, string $outcome, ?array $verification = null): void
     {
         DB::table('backup_events')->insert(['backup_id' => $run->id, 'actor_id' => $actor->id, 'operation' => $operation, 'outcome' => $outcome, 'verification' => $verification ? json_encode($verification, JSON_THROW_ON_ERROR) : null, 'created_at' => now()]);
-        $this->audit->record('backup.'.$operation, 'backup_runs', $run->id, $outcome, actor: $actor->id);
+        $this->audit->record('backup.'.$operation, 'backup_runs', $run->id, $outcome, actor: $actor);
     }
 }

@@ -10,7 +10,10 @@ use Illuminate\Support\Str;
 
 class AcademicProductService
 {
-    public function __construct(private readonly AcademicProductRepository $products) {}
+    public function __construct(
+        private readonly AcademicProductRepository $products,
+        private readonly AcademicProductOriginService $origins,
+    ) {}
 
     public function paginate(User $user, array $filters): LengthAwarePaginator
     {
@@ -66,7 +69,13 @@ class AcademicProductService
 
         abort_if($product === null, 404, 'El producto solicitado no está publicado.');
 
-        return $this->products->presentPublic($product);
+        $publicProduct = $this->products->presentPublic($product);
+        $origin = $this->origins->publicSnapshot($product);
+        if ($origin !== null) {
+            $publicProduct['origin'] = $origin;
+        }
+
+        return $publicProduct;
     }
 
     public function present(AcademicProduct $product): array

@@ -5,6 +5,8 @@ import { Pagination } from './Pagination'
 import { GuidedForm } from './GuidedForm'
 import { CompactReviewForm } from './CompactReviewForm'
 import { formatCalendarDate } from './repository-dates'
+import { ProductOriginEditor } from './ProductOrigin'
+import { ExtensionProductPicker } from './ExtensionProductPicker'
 
 function formatPeriod(start: string | null, end: string | null) {
   return `${start ? formatCalendarDate(start) : 'Sin fecha de inicio'} — ${end ? formatCalendarDate(end) : 'En curso'}`
@@ -35,6 +37,7 @@ type ExtensionRecord = {
   title: string
   organization_name: string | null
   participants: ExtensionParticipant[]
+  products: ProjectProduct[]
   start_date: string | null
   end_date: string | null
   summary: string
@@ -205,6 +208,7 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
       title: form.get('title'),
       organization_name: form.get('organization_name') || null,
       participants: String(form.get('participants') ?? '').split(/\r?\n/).map((name) => name.trim()).filter(Boolean),
+      product_ids: form.getAll('product_ids').map(Number),
       start_date: form.get('start_date') || null,
       end_date: form.get('end_date') || null,
       summary: form.get('summary'),
@@ -305,7 +309,8 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
         </dl>
         <section className="public-description"><h2>Descripción</h2><p>{detail.summary}</p></section>
         <section className="public-description"><h2>{detailRoute.startsWith('/research/projects/') ? 'Investigadores' : 'Participantes'}</h2><ul>{(detailRoute.startsWith('/research/projects/') ? (detail as ResearchProject).researchers : (detail as ExtensionRecord).participants).map((person) => <li key={person.id}>{person.name}</li>)}</ul></section>
-        {'products' in detail && detail.products.length > 0 && <section className="public-description"><h2>Productos vinculados</h2><ul>{detail.products.map((product) => <li key={product.id}>{product.code} · {product.title}</li>)}</ul></section>}
+        {detail.products?.length > 0 && <section className="public-description"><h2>Productos vinculados</h2><ul>{detail.products.map((product) => <li key={product.id}>{product.code} · {product.title}</li>)}</ul></section>}
+        {detail.owner_id === identity.id && detail.products?.length > 0 && <ProductOriginEditor key={detailRoute} sourcePath={detailRoute} products={detail.products} />}
       </article>}
     </section> : <>
     <div className="page-heading"><div><p className="eyebrow">Investigación / Extensión / Vinculación</p><h1 id="modules-heading">Módulos académicos</h1><p className="muted">Organizá proyectos, equipos y actividades de vinculación.</p></div></div>
@@ -348,7 +353,7 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
       <GuidedForm className="module-form" onSubmit={saveExtensionRecord} key={`${editingActivity?.id ?? 'new-extension'}-${formGeneration}`} active={editorOpen} onCancel={() => setEditorOpen(false)} busy={saving || lookupLoading} steps={[
         { title: 'Actividad y contraparte', fields: ['extension_type_id', 'title', 'organization_name'], help: 'Seleccione el tipo de actividad e identifique la organización contraparte, si corresponde.' },
         { title: 'Participantes y fechas', fields: ['participants', 'start_date', 'end_date'], help: 'Conserve el orden de participantes y revise el período opcional de la actividad.' },
-        { title: 'Descripción', fields: ['summary'], help: 'Describa la actividad antes de revisar los datos. Guardar no publica el registro.' },
+        { title: 'Descripción y productos', fields: ['summary', 'product_ids'], help: 'Describa la actividad y vincule productos del catálogo si corresponde. Guardar no publica el registro.' },
       ]}>
         <div className="module-form-heading"><h2>{editingActivity ? 'Editar actividad' : 'Nueva actividad'}</h2></div>
         <label htmlFor="extension-type">Tipo de actividad<select id="extension-type" name="extension_type_id" required defaultValue={editingActivity?.type.id ?? ''} disabled={lookupLoading}><option value="" disabled>Seleccioná un tipo</option>{extensionTypes.map((type) => <option key={type.id} value={type.id} disabled={!type.is_active && type.id !== editingActivity?.type.id}>{type.name}{type.is_active ? '' : ' (deshabilitado)'}</option>)}</select></label>
@@ -360,13 +365,14 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
         <p className="module-hint">Ingresá los nombres en el orden que quieras conservar.</p>
         <div className="module-date-fields"><label htmlFor="extension-start">Fecha de inicio<input id="extension-start" name="start_date" type="date" defaultValue={editingActivity?.start_date ?? ''} /></label><label htmlFor="extension-end">Fecha de finalización<input id="extension-end" name="end_date" type="date" defaultValue={editingActivity?.end_date ?? ''} /></label></div>
         <label htmlFor="extension-summary">Descripción<textarea id="extension-summary" name="summary" rows={4} required maxLength={5000} defaultValue={editingActivity?.summary} /></label>
+        <ExtensionProductPicker name="product_ids" recordId={editingActivity?.id} initial={editingActivity?.products ?? []} active={editorOpen} />
         <p className="module-hint">El registro se guarda como borrador y solo es visible para sus responsables y administración.</p>
         <button className="primary-button" type="submit" disabled={saving || lookupLoading} aria-busy={saving}>{saving ? 'Guardando…' : editingActivity ? 'Guardar cambios' : 'Guardar borrador'}</button>
       </GuidedForm>
       <section className="module-list" aria-labelledby="extension-list-heading" hidden={editorOpen}>
         <div className="module-list-heading"><div><h2 id="extension-list-heading">Extensión y vinculación</h2><p className="muted">Convenios, pasantías, consultorías, proyectos y actividades.</p></div><span className="count">{activityMeta.total} {activityMeta.total === 1 ? 'registro' : 'registros'}</span></div>
         {activityLoading ? <p className="module-state" role="status" aria-busy="true">Cargando actividades…</p> : activities.length === 0 ? <p className="module-state" role="status">Todavía no hay actividades registradas.</p> : <ul className="module-records">{activities.map((record) => <li className="module-record" key={record.id}>
-          <div><span className="module-status">Borrador</span><h3>{record.title}</h3><p className="module-meta">{record.type.name}{record.organization_name ? ` · ${record.organization_name}` : ''}</p>{record.participants.length > 0 && <p className="module-meta">{record.participants.map((participant) => participant.name).join(' · ')}</p>}<p>{record.summary}</p>{(record.start_date || record.end_date) && <p className="module-meta">{formatPeriod(record.start_date, record.end_date)}</p>}</div>
+          <div><span className="module-status">Borrador</span><h3>{record.title}</h3><p className="module-meta">{record.type.name}{record.organization_name ? ` · ${record.organization_name}` : ''}</p>{record.participants.length > 0 && <p className="module-meta">{record.participants.map((participant) => participant.name).join(' · ')}</p>}<p>{record.summary}</p>{record.products?.length > 0 && <p className="module-meta">Productos: {record.products.map((product) => product.code).join(' · ')}</p>}{(record.start_date || record.end_date) && <p className="module-meta">{formatPeriod(record.start_date, record.end_date)}</p>}</div>
           <div className="module-record-actions"><a className="text-button" href={`/extension/records/${record.id}`}>Ver detalle</a>{(administrator || record.owner_id === identity.id) && <button className="text-button" type="button" onClick={() => { setEditingActivity(record); setEditorOpen(true) }}>Editar</button>}</div>
         </li>)}</ul>}
          <Pagination className="module-pagination" label="Páginas de actividades" page={activityMeta.current_page} lastPage={activityMeta.last_page} busy={activityLoading} onPageChange={(page) => { setActivityLoading(true); setActivityPageRequest({ page }) }} />

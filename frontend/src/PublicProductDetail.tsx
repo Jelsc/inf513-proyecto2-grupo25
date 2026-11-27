@@ -20,6 +20,7 @@ type PublicProduct = {
   published_at: string | null
   access_mode: 'public' | 'restricted' | 'legacy_unverified'
   file: { name: string; mime_type: string; size_bytes: number } | null
+  origin?: { name: string; summary: string }
 }
 
 export function PublicProductDetail({ code, onLogin }: { code: string; onLogin: () => void }) {
@@ -56,6 +57,9 @@ export function PublicProductDetail({ code, onLogin }: { code: string; onLogin: 
               {product.published_at && <div><dt>Publicado</dt><dd>{formatTimestampDate(product.published_at, 'long')}</dd></div>}
             </dl>
             <section className="public-description"><h2>Resumen</h2><p>{product.summary}</p></section>
+            {product.origin && <section className="public-description product-origin-public">
+              <h2>Proyecto o actividad de origen</h2><p><strong>{product.origin.name}</strong></p><p>{product.origin.summary}</p>
+            </section>}
             {product.keywords.length > 0 && <section className="public-description"><h2>Palabras clave</h2><ul className="portal-keywords">{product.keywords.map((keyword) => <li key={keyword}>{keyword}</li>)}</ul></section>}
           </div>
           <aside className="public-record-aside" aria-label="Documento y acceso">

@@ -60,8 +60,8 @@ class AcademicProduct extends Model
         return $this->hasMany(AcademicProductReviewEvent::class)->orderBy('created_at')->orderBy('id');
     }
 
-    public function pendingReviewRelease(): HasOne
+    public function editorialRelease(): HasOne
     {
-        return $this->hasOne(ProductRelease::class)->where('status', 'in_review')->orderByDesc('id');
+        return $this->hasOne(ProductRelease::class)->whereIn('status', ['in_review', 'approved'])->orderByDesc('id');
     }
 }

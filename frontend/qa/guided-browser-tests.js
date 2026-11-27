@@ -106,7 +106,7 @@ export async function runCreationChecks() {
     const upload = window.fixtureRequests.at(-1)
     check(upload.path === '/api/catalog/products/501/files' && upload.body.is_primary === '0', 'Document upload uses saved identifier and boolean contract')
     await press('.persisted-product-flow > .creation-actions button.primary-button')
-    check(visible('.persisted-product-flow .product-editorial-panel button.primary-button')?.textContent === 'Enviar a revisión', 'Final review exposes the existing send action separately')
+    check(visible('.persisted-product-flow .creation-actions button.primary-button')?.textContent === 'Enviar a revisión', 'Final review exposes the existing send action separately')
     await press('.persisted-product-flow > .creation-actions button.text-button')
     await press('.creation-toolbar button')
     check(document.querySelector('.persisted-product-flow')?.textContent.includes('ID 501'), 'Cancel/resume retains saved draft without deletion or recreation')

@@ -31,4 +31,9 @@ class ExtensionRecord extends Model
             ->withPivot('position')
             ->orderBy('extension_record_participants.position');
     }
+
+    public function products(): BelongsToMany
+    {
+        return $this->belongsToMany(AcademicProduct::class, 'extension_record_products');
+    }
 }

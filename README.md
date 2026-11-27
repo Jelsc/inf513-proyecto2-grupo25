@@ -108,6 +108,14 @@ Laravel utiliza `APP_LOCALE=es` y `APP_FALLBACK_LOCALE=es`. `APP_DISPLAY_TIMEZON
 
 El entorno de ejecución PHP de Laravel y sus conexiones a PostgreSQL permanecen en UTC. Los valores existentes de `timestamp without time zone` están en UTC; cambiar los relojes de persistencia reinterpretaría marcas de tiempo previas o modificaría los valores por defecto generados por SQL. Esta configuración se aplica únicamente a las conexiones de Laravel y no altera la zona horaria global de un servidor PostgreSQL externo ni reescribe filas. Las fechas de investigación y extensión representan días del calendario y nunca se desplazan entre zonas horarias.
 
+## Bitácora de acciones
+
+El superadministrador puede consultar toda la bitácora. El personal administrativo puede filtrar por cuenta, código de acción, resultado y fechas, y ver los cambios registrados de acciones propias, de otro personal administrativo, de docentes y de estudiantes. El historial de inicios de sesión es un módulo separado.
+
+Para el personal administrativo, la bitácora exige que el perfil registrado al momento de la acción y el perfil actual de la cuenta estén dentro de ese alcance. Los registros anteriores a la captura del perfil, los de cuentas eliminadas o con perfil desconocido y los de cuentas que actualmente son superadministradoras solo se muestran al superadministrador. Si un superadministrador cambia de perfil, sus acciones como superadministrador siguen reservadas. La migración agrega el perfil a los registros nuevos sin modificar los anteriores.
+
+La vista del personal administrativo muestra la referencia registrada del destino cuando existe. Los nombres o títulos actuales del destino se reservan al superadministrador porque pueden reflejar cambios posteriores que el personal administrativo no puede consultar en la bitácora.
+
 ## Cuentas de demostración locales
 
 Si acabas de recrear la base y no puedes iniciar sesión con una cuenta `@test.com`, verifica que ejecutaste el seeder de la guía [con Docker](#iniciar-con-docker-compose) o [sin Docker](#iniciar-sin-docker) **después de las migraciones**. Usa una base local descartable.

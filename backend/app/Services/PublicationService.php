@@ -145,6 +145,13 @@ class PublicationService
         return $this->transitionCandidate($actor, $product, $id, $action, $note);
     }
 
+    public function publishCandidate(User $actor, AcademicProduct $product, int $id): ProductRelease
+    {
+        abort_unless($actor->canPublishCatalogProducts(), 403, 'No tenés permiso para publicar productos.');
+
+        return $this->transitionCandidate($actor, $product, $id, 'publish', null);
+    }
+
     private function transitionCandidate(User $actor, AcademicProduct $product, int $id, string $action, ?string $note): ProductRelease
     {
         return DB::transaction(function () use ($actor, $product, $id, $action, $note): ProductRelease {

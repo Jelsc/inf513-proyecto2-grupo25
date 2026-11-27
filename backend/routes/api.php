@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AcademicProductController;
 use App\Http\Controllers\Api\AcademicProductFileController;
+use App\Http\Controllers\Api\AcademicProductOriginController;
 use App\Http\Controllers\Api\AcademicProductWorkflowController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackupController;
@@ -116,17 +117,27 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class])->group(function 
         Route::post('/research/projects', [ResearchProjectController::class, 'store']);
         Route::put('/research/projects/{project}', [ResearchProjectController::class, 'update']);
         Route::patch('/research/projects/{project}', [ResearchProjectController::class, 'update']);
+        Route::get('/research/projects/{project}/origins', [AcademicProductOriginController::class, 'research']);
+        Route::post('/research/projects/{project}/origins', [AcademicProductOriginController::class, 'research']);
+        Route::delete('/research/projects/{project}/origins/{origin}', [AcademicProductOriginController::class, 'research'])->whereUuid('origin');
 
         Route::get('/extension/types', [ExtensionTypeController::class, 'index']);
+        Route::get('/extension/product-options', [ExtensionRecordController::class, 'productOptions']);
+        Route::get('/extension/records/{record}/product-options', [ExtensionRecordController::class, 'productOptions']);
         Route::get('/extension/records', [ExtensionRecordController::class, 'index']);
         Route::get('/extension/records/{record}', [ExtensionRecordController::class, 'show']);
         Route::post('/extension/records', [ExtensionRecordController::class, 'store']);
         Route::put('/extension/records/{record}', [ExtensionRecordController::class, 'update']);
         Route::patch('/extension/records/{record}', [ExtensionRecordController::class, 'update']);
+        Route::get('/extension/records/{record}/origins', [AcademicProductOriginController::class, 'extension']);
+        Route::post('/extension/records/{record}/origins', [AcademicProductOriginController::class, 'extension']);
+        Route::delete('/extension/records/{record}/origins/{origin}', [AcademicProductOriginController::class, 'extension'])->whereUuid('origin');
     });
 
     Route::middleware('can:review-submissions')->prefix('admin/catalog')->group(function () {
         Route::get('/review-queue', [AcademicProductWorkflowController::class, 'reviewQueue']);
+        Route::get('/origin-review', [AcademicProductOriginController::class, 'reviewQueue']);
+        Route::post('/origin-review/{origin}/decision', [AcademicProductOriginController::class, 'decide'])->whereUuid('origin');
         Route::post('/products/{product}/observe', [AcademicProductWorkflowController::class, 'observe']);
         Route::post('/products/{product}/reject', [AcademicProductWorkflowController::class, 'reject']);
         Route::post('/products/{product}/approve', [AcademicProductWorkflowController::class, 'approve']);
@@ -134,7 +145,10 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class])->group(function 
         Route::get('/products/{product}/review-evidence/{fileId}/download', [AcademicProductWorkflowController::class, 'reviewDownload'])->whereNumber('fileId');
         Route::post('/products/{product}/releases/{release}/review/{action}', [PublicationController::class, 'reviewCandidate'])->whereNumber('release')->whereIn('action', ['observe', 'reject', 'approve']);
     });
-    Route::middleware('can:manage-catalog')->post('/admin/catalog/products/{product}/publish', [AcademicProductWorkflowController::class, 'publish']);
+    Route::middleware('can:publish-catalog-products')->prefix('admin/catalog/products/{product}')->group(function () {
+        Route::post('/publish', [AcademicProductWorkflowController::class, 'publish']);
+        Route::post('/releases/{release}/review/publish', [PublicationController::class, 'publishCandidate'])->whereNumber('release');
+    });
 
     Route::middleware('can:manage-classifications')->prefix('admin/catalog/taxonomies')->group(function () {
         Route::get('/{taxonomy}', [CatalogTaxonomyController::class, 'administrationIndex'])

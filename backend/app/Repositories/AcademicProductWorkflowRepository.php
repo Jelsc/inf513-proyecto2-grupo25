@@ -14,16 +14,17 @@ use Illuminate\Support\Facades\DB;
 
 class AcademicProductWorkflowRepository
 {
-    public function reviewQueue(int $perPage, bool $includeCandidates): LengthAwarePaginator
+    public function reviewQueue(int $perPage, bool $includeStaffPublicationQueue): LengthAwarePaginator
     {
         return AcademicProduct::query()
             ->withCount(['files as active_files_count' => fn (Builder $query) => $query->where('is_active', true)])
             ->with(['productType:id,name,group', 'researchLine:id,name', 'subjectArea:id,name', 'authors'])
-            ->when($includeCandidates, fn (Builder $query) => $query->with('pendingReviewRelease'))
-            ->where(function (Builder $query) use ($includeCandidates): void {
+            ->when($includeStaffPublicationQueue, fn (Builder $query) => $query->with('editorialRelease'))
+            ->where(function (Builder $query) use ($includeStaffPublicationQueue): void {
                 $query->where('status', 'in_review');
-                if ($includeCandidates) {
-                    $query->orWhere(fn (Builder $query) => $query->where('status', 'published')->whereHas('pendingReviewRelease'));
+                if ($includeStaffPublicationQueue) {
+                    $query->orWhere('status', 'approved')
+                        ->orWhere(fn (Builder $query) => $query->where('status', 'published')->whereHas('editorialRelease'));
                 }
             })
             ->orderBy('submitted_at')

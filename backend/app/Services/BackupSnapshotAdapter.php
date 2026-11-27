@@ -11,7 +11,7 @@ class BackupSnapshotAdapter
 {
     private float $deadline = 0;
 
-    public const TABLES = ['migrations', 'users', 'product_types', 'research_lines', 'subject_areas', 'academic_authors', 'academic_products', 'academic_product_authors', 'academic_product_files', 'academic_product_review_events', 'product_releases', 'publication_authorizations', 'publication_requests', 'release_review_events', 'news', 'research_projects', 'researchers', 'research_project_researchers', 'research_project_products', 'extension_types', 'extension_records', 'extension_participants', 'extension_record_participants', 'navigation_items', 'institutional_settings', 'repository_metrics', 'repository_metric_events', 'action_audits', 'operation_locks', 'backup_runs', 'backup_events', 'donation_campaigns', 'campaign_donations'];
+    public const TABLES = ['migrations', 'users', 'product_types', 'research_lines', 'subject_areas', 'academic_authors', 'academic_products', 'academic_product_authors', 'academic_product_files', 'academic_product_review_events', 'product_releases', 'publication_authorizations', 'publication_requests', 'release_review_events', 'news', 'research_projects', 'researchers', 'research_project_researchers', 'research_project_products', 'extension_types', 'extension_records', 'extension_participants', 'extension_record_participants', 'extension_record_products', 'academic_product_origins', 'navigation_items', 'institutional_settings', 'repository_metrics', 'repository_metric_events', 'action_audits', 'operation_locks', 'backup_runs', 'backup_events', 'donation_campaigns', 'campaign_donations'];
 
     public function version(): string
     {

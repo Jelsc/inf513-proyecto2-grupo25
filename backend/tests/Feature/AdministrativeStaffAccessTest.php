@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AcademicProduct;
 use App\Models\NavigationItem;
+use App\Models\ProductRelease;
 use App\Models\ResearchLine;
 use App\Models\SubjectArea;
 use App\Models\User;
@@ -135,7 +136,7 @@ class AdministrativeStaffAccessTest extends TestCase
             ['POST', "/api/catalog/products/{$product->id}/releases"], ['PATCH', "/api/catalog/products/{$product->id}/releases/1"],
             ['POST', "/api/catalog/products/{$product->id}/releases/1/file"], ['POST', "/api/catalog/products/{$product->id}/releases/1/submit"],
             ['POST', "/api/catalog/products/{$product->id}/publication-requests"], ['POST', "/api/catalog/products/{$product->id}/publication-requests/1/decision"],
-            ['POST', "/api/catalog/products/{$product->id}/withdraw"], ['POST', "/api/admin/catalog/products/{$product->id}/publish"],
+            ['POST', "/api/catalog/products/{$product->id}/withdraw"],
             ['GET', '/api/research/projects'], ['POST', '/api/research/projects'],
             ['GET', '/api/extension/types'], ['GET', '/api/extension/records'], ['POST', '/api/extension/records'],
         ] as [$method, $path]) {
@@ -206,11 +207,12 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->actingAs($inactive)->withoutHeader('Origin')->getJson('/api/admin/reports')->assertUnauthorized();
     }
 
-    public function test_staff_evidence_is_limited_to_the_pending_submission_and_cannot_publish(): void
+    public function test_staff_can_publish_approved_catalog_products_and_versions_with_matching_authorization(): void
     {
         $owner = $this->user('teacher');
         $staff = $this->user(User::STAFF_ROLE);
-        $master = $this->user('administrator');
+        $student = $this->user('student');
+        $inactive = User::factory()->create(['role' => User::STAFF_ROLE, 'is_active' => false]);
         $product = $this->product($owner);
         $other = $this->product($owner);
         $path = "/api/catalog/products/{$product->id}";
@@ -229,6 +231,8 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->get("$evidence/$mainFile/download")->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->get("$evidence/$otherFile/download")->assertNotFound();
         $this->get("$path/files/$mainFile/download")->assertForbidden();
+        $this->postJson("$review/publish")->assertConflict();
+        $this->postJson("/api/admin/catalog/products/{$other->id}/publish")->assertConflict();
         $this->postJson("$review/observe", ['note' => 'Revise el resumen.'])->assertOk()->assertJsonPath('data.status', 'observed');
         $this->getJson($evidence)->assertNotFound();
         $this->get("$evidence/$mainFile/download")->assertNotFound();
@@ -238,12 +242,26 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->actingAs($owner)->postJson("$path/revise")->assertOk();
         $this->postJson("$path/submit")->assertOk();
         $this->actingAs($staff)->postJson("$review/approve")->assertOk()->assertJsonPath('data.status', 'approved');
-        $this->postJson("$review/publish")->assertForbidden();
+        $this->getJson('/api/admin/catalog/review-queue')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'approved')->assertJsonPath('data.0.review_release_id', null);
+        $this->getJson($evidence)->assertOk()->assertJsonPath('data.authorization', null);
+        $this->get("$evidence/$mainFile/download")->assertNotFound();
+        $this->postJson("$review/publish")->assertUnprocessable();
         $this->getJson("/api/portal/products/{$product->code}")->assertNotFound();
-        $this->actingAs($master)->postJson("$review/publish")->assertUnprocessable();
         $this->actingAs($owner)->postJson("$path/authorization", $this->consent())->assertOk();
-        $this->actingAs($master)->postJson("$review/publish")->assertOk();
+        $this->actingAs($student)->postJson("$review/publish")->assertForbidden();
+        $this->actingAs($inactive)->postJson("$review/publish")->assertUnauthorized();
+        $files = $product->files()->whereKey($mainFile);
+        $files->update(['is_active' => false]);
+        $this->actingAs($staff)->postJson("$review/publish")->assertUnprocessable();
+        $files->update(['is_active' => true]);
+        $this->postJson("$review/publish")->assertOk()->assertExactJson(['data' => ['id' => $product->id, 'status' => 'published']]);
+        $this->assertDatabaseHas('academic_product_review_events', ['academic_product_id' => $product->id, 'actor_id' => $staff->id, 'from_status' => 'approved', 'to_status' => 'published']);
+        $this->getJson('/api/admin/catalog/review-queue')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($evidence)->assertNotFound();
+        $this->getJson("/api/portal/products/{$product->code}")->assertOk();
         $this->get("/api/portal/products/{$product->code}/file")->assertNotFound();
+        $initialRelease = $product->refresh()->current_release_id;
 
         $candidate = $this->actingAs($owner)->postJson("$path/releases")->assertCreated()->json('data.id');
         $candidateFile = $this->upload("$path/releases/$candidate/file", 'candidate.pdf');
@@ -256,11 +274,31 @@ class AdministrativeStaffAccessTest extends TestCase
             ->assertJsonPath('data.authorization.access_mode', 'restricted')->assertJsonMissingPath('data.authorization.actor_id');
         $this->get("$evidence/$candidateFile/download")->assertOk();
         $this->get("$evidence/$mainFile/download")->assertNotFound();
+        $publishCandidate = "$review/releases/$candidate/review/publish";
+        $this->postJson($publishCandidate)->assertConflict();
         $this->postJson("$review/releases/$candidate/review/approve")->assertOk()->assertJsonPath('data.status', 'approved');
-        $this->getJson($evidence)->assertNotFound();
+        $this->getJson('/api/admin/catalog/review-queue')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'approved')->assertJsonPath('data.0.review_release_id', $candidate)
+            ->assertJsonMissingPath('data.0.owner_id');
+        $this->getJson($evidence)->assertOk()->assertJsonPath('data.file.id', $candidateFile);
+        $this->get("$evidence/$candidateFile/download")->assertNotFound();
         $this->postJson("$path/releases/$candidate/publish")->assertForbidden();
-        $this->postJson("$review/releases/$candidate/review/publish")->assertNotFound();
-        $this->actingAs($master)->postJson("$path/releases/$candidate/publish")->assertOk()->assertJsonPath('data.status', 'published');
+        $this->actingAs($student)->postJson($publishCandidate)->assertForbidden();
+        $this->actingAs($inactive)->postJson($publishCandidate)->assertUnauthorized();
+        $release = ProductRelease::query()->findOrFail($candidate);
+        $metadata = $release->metadata;
+        $release->update(['metadata' => [...$metadata, 'title' => 'Does not match the authorization']]);
+        $this->actingAs($staff)->postJson($publishCandidate)->assertUnprocessable();
+        $this->assertSame($initialRelease, $product->refresh()->current_release_id);
+        $release->update(['metadata' => $metadata]);
+        $this->postJson($publishCandidate)->assertOk()->assertExactJson(['data' => ['id' => $candidate, 'status' => 'published']]);
+        $this->postJson($publishCandidate)->assertConflict();
+        $this->assertDatabaseHas('release_review_events', ['release_id' => $candidate, 'actor_id' => $staff->id, 'from_status' => 'approved', 'to_status' => 'published']);
+        $this->assertDatabaseHas('action_audits', ['action' => 'POST api/admin/catalog/products/{product}/releases/{release}/review/publish', 'actor_id' => $staff->id, 'outcome' => 'success']);
+        $this->assertDatabaseHas('product_releases', ['id' => $initialRelease, 'status' => 'superseded']);
+        $this->assertDatabaseHas('academic_products', ['id' => $product->id, 'current_release_id' => $candidate, 'title' => 'Submitted candidate title']);
+        $this->getJson('/api/admin/catalog/review-queue')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($evidence)->assertNotFound();
         $this->get("/api/portal/products/{$product->code}/file")->assertNotFound();
     }
 
@@ -273,9 +311,9 @@ class AdministrativeStaffAccessTest extends TestCase
         $metrics->recordPageVisit('admin-backups', $master, (string) Str::uuid());
         $metrics->recordPageVisit('admin-users', $staff, (string) Str::uuid());
         $audit = app(ActionAuditService::class);
-        $audit->record('backup.restore', 'backup_runs', 'hidden-backup', actor: $master->id);
-        $audit->record('PATCH api/admin/users/{user}', 'users', $staff->id, actor: $master->id);
-        $audit->record('POST api/admin/catalog/products/{product}/approve', 'academic_products', 100, before: ['status' => 'in_review'], after: ['status' => 'approved'], actor: $master->id);
+        $audit->record('backup.restore', 'backup_runs', 'hidden-backup', actor: $master);
+        $audit->record('PATCH api/admin/users/{user}', 'users', $staff->id, actor: $master);
+        $audit->record('POST api/admin/catalog/products/{product}/approve', 'academic_products', 100, before: ['status' => 'in_review'], after: ['status' => 'approved'], actor: $master);
         $this->actingAs($staff)->postJson('/api/admin/users', $this->account('student'))->assertCreated();
         $this->getJson('/api/admin/reports')->assertOk()->assertJsonPath('data.access.accepted_logins', 1)
             ->assertJsonPath('data.access.page_visits.page:admin-users', 1)->assertJsonMissingPath('data.access.page_visits.page:admin-backups')
@@ -283,9 +321,9 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->getJson('/api/metrics/page-visits?page=admin-backups')->assertForbidden();
         $this->getJson('/api/metrics/page-visits?page=admin-users')->assertOk()->assertJsonPath('count', 1);
         $this->getJson('/api/admin/action-audits')->assertOk()->assertJsonCount(2, 'data.data')
-            ->assertJsonPath('data.data.0.actor_id', $staff->id)->assertJsonPath('data.data.1.actor_id', null)
-            ->assertJsonMissingPath('data.data.1.before')->assertJsonMissingPath('data.data.1.after')->assertJsonMissingPath('data.data.0.correlation_id')
-            ->assertDontSee('192.0.2.88')->assertDontSee('backup.restore');
+            ->assertJsonPath('data.data.0.actor_id', $staff->id)->assertJsonPath('data.data.1.actor_id', $staff->id)
+            ->assertJsonPath('data.data.1.after', '{"role":"student"}')->assertJsonMissingPath('data.data.0.correlation_id')
+            ->assertDontSee('192.0.2.88')->assertDontSee('backup.restore')->assertDontSee('disposable-password');
         $this->getJson("/api/admin/action-audits?actor_id={$master->id}")->assertOk()->assertJsonPath('data.total', 0);
         $this->postJson('/api/admin/action-audits')->assertMethodNotAllowed();
         $this->actingAs($master)->getJson('/api/admin/login-events')->assertOk()
@@ -295,37 +333,91 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->getJson('/api/admin/action-audits?action=backup.restore')->assertOk()->assertJsonPath('data.total', 1);
     }
 
-    public function test_audit_labels_follow_current_visibility_and_keep_missing_references_readable(): void
+    public function test_staff_bitacora_filters_and_counts_all_verified_non_master_actions(): void
     {
         $master = $this->user('administrator');
         $staff = $this->user(User::STAFF_ROLE);
+        $peer = $this->user(User::STAFF_ROLE);
         $teacher = $this->user('teacher');
-        $product = $this->product($teacher);
-        $audit = app(ActionAuditService::class);
-        $directoryAction = 'PATCH api/admin/users/{user}';
-        $reviewAction = 'POST api/admin/catalog/products/{product}/approve';
-        $audit->record($directoryAction, 'users', $teacher->id, actor: $staff->id);
-        $audit->record($directoryAction, 'users', $master->id, actor: $staff->id);
-        $audit->record($directoryAction, 'users', 999999, actor: $staff->id);
-        $audit->record($reviewAction, 'academic_products', $product->id, actor: $master->id);
-        $teacher->update(['name' => 'Current teacher name']);
+        $student = $this->user('student');
+        $path = '/api/admin/action-audits';
+        $news = ['title' => 'Original news title', 'summary' => 'Private fixture summary', 'body' => 'Private fixture body'];
+        $newsId = $this->actingAs($staff)->postJson('/api/admin/news', $news)->assertCreated()->json('data.id');
+        $this->actingAs($peer)->postJson('/api/admin/extension/types', ['name' => 'Peer extension type'])->assertCreated();
+        $this->actingAs($peer)->postJson('/api/admin/extension/types', [])->assertUnprocessable();
+        $this->actingAs($master)->patchJson("/api/admin/news/$newsId", ['title' => 'Hidden administrator title'] + $news)->assertOk();
 
-        $this->actingAs($staff)->getJson('/api/admin/action-audits?per_page=2&page=1')
-            ->assertOk()->assertJsonPath('data.total', 4)
-            ->assertJsonPath('data.data.0.target_id', (string) $product->id)
-            ->assertJsonPath('data.data.0.target_current_label', null)
-            ->assertJsonPath('data.data.0.actor_current_name', null)
-            ->assertJsonPath('data.data.1.target_current_label', null)
-            ->assertDontSee($product->title)->assertDontSee($master->name);
-        $this->getJson('/api/admin/action-audits?per_page=2&page=2')
-            ->assertOk()->assertJsonPath('data.data.0.target_current_label', null)
-            ->assertJsonPath('data.data.1.target_current_label', 'Current teacher name')
-            ->assertJsonPath('data.data.1.actor_id', $staff->id)
-            ->assertJsonPath('data.data.1.actor_current_name', $staff->name)
-            ->assertJsonMissingPath('data.data.1.before')->assertDontSee($master->name)->assertDontSee($teacher->email);
-        $this->actingAs($master)->getJson('/api/admin/action-audits')
-            ->assertOk()->assertJsonPath('data.data.0.target_current_label', $product->title)
-            ->assertJsonPath('data.data.0.actor_current_name', $master->name);
+        foreach ([$teacher, $student] as $member) {
+            $product = $this->product($member);
+            $productPath = "/api/catalog/products/{$product->id}";
+            $this->actingAs($member)->upload("$productPath/files", 'fixture.pdf');
+            $this->postJson("$productPath/submit")->assertOk();
+        }
+
+        $this->actingAs($staff);
+        $filtered = $path.'?'.http_build_query(['action' => 'created', 'outcome' => 'success', 'per_page' => 1]);
+        $this->getJson($filtered)->assertOk()->assertJsonPath('data.total', 4)->assertJsonPath('data.last_page', 4)
+            ->assertJsonPath('data.data.0.actor_id', $student->id)->assertJsonPath('data.data.0.target_type', 'academic_product_files');
+        $this->getJson("$filtered&page=2")->assertOk()->assertJsonPath('data.data.0.actor_id', $teacher->id);
+        $this->getJson("$filtered&page=3")->assertOk()->assertJsonPath('data.data.0.actor_id', $peer->id)
+            ->assertJsonPath('data.data.0.actor_current_name', $peer->name)->assertJsonPath('data.data.0.target_type', 'extension_types');
+        $this->getJson("$filtered&page=4")->assertOk()->assertJsonPath('data.data.0.actor_id', $staff->id)
+            ->assertJsonPath('data.data.0.target_id', (string) $newsId)->assertJsonPath('data.data.0.target_current_label', null)
+            ->assertDontSee('Hidden administrator title')->assertDontSee('Private fixture body')->assertDontSee($staff->email);
+        $teacherUpdates = $this->getJson("$path?actor_id={$teacher->id}&action=updated")->assertOk()->assertJsonPath('data.total', 1);
+        $this->assertSame('in_review', json_decode($teacherUpdates->json('data.data.0.after'), true)['status']);
+        $this->getJson("$path?actor_id={$peer->id}&outcome=failed")->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.after', '{"http_status":422}');
+        $this->getJson("$path?actor_id={$master->id}")->assertOk()->assertJsonPath('data.total', 0)->assertJsonPath('data.data', []);
+        $this->getJson($path.'?action='.urlencode('PATCH api/admin/news/{newsItem}'))->assertOk()->assertJsonPath('data.total', 0);
+
+        $this->actingAs($master)->getJson("$path?actor_id={$master->id}")->assertOk()->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.data.0.actor_current_name', $master->name)
+            ->assertJsonPath('data.data.0.target_current_label', 'Hidden administrator title');
+    }
+
+    public function test_staff_bitacora_fails_closed_without_event_time_and_current_role_evidence(): void
+    {
+        $master = $this->user('administrator');
+        $staff = $this->user(User::STAFF_ROLE);
+        $formerMaster = $this->user('administrator');
+        $promoted = $this->user(User::STAFF_ROLE);
+        $deleted = $this->user('teacher');
+        $unknown = $this->user('student');
+        $audit = app(ActionAuditService::class);
+        $audit->record('fixture', 'test', 1, actor: $formerMaster);
+        $audit->record('fixture', 'test', 2, actor: $promoted);
+        $audit->record('fixture', 'test', 3, actor: $deleted);
+        $audit->record('fixture', 'test', 4, actor: $unknown);
+        DB::table('action_audits')->insert([
+            'actor_id' => $staff->id, 'action' => 'fixture', 'target_type' => 'test', 'target_id' => '5',
+            'outcome' => 'success', 'correlation_id' => (string) Str::uuid(), 'created_at' => now(),
+        ]);
+        $formerMaster->update(['role' => User::STAFF_ROLE]);
+        DB::table('users')->where('id', $promoted->id)->update(['role' => 'administrator']);
+        $audit->record('fixture-stale', 'test', 6, actor: $promoted);
+        $deleted->delete();
+        $unknown->update(['role' => 'unknown']);
+        $audit->record('fixture', 'test', 7, actor: 999999);
+        $audit->record('fixture', 'test', 8, actor: $staff, before: ['password' => 'fixture-password'], after: [
+            'status' => 'approved', 'role' => ['token' => 'nested-secret'], 'note' => 'private-note', 'ip' => '192.0.2.97',
+        ]);
+
+        $path = '/api/admin/action-audits';
+        $this->actingAs($staff)->getJson($path)->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.target_id', '8')->assertJsonPath('data.data.0.after', '{"status":"approved"}')
+            ->assertJsonPath('data.data.0.before', '[]')->assertJsonMissingPath('data.data.0.actor_role')
+            ->assertDontSee('fixture-password')->assertDontSee('nested-secret')->assertDontSee('private-note')->assertDontSee('192.0.2.97');
+        foreach ([$formerMaster->id, $promoted->id, $deleted->id, $unknown->id, 999999] as $hiddenActorId) {
+            $this->getJson("$path?actor_id=$hiddenActorId")->assertOk()->assertJsonPath('data.total', 0);
+        }
+        $promoted->update(['role' => 'student']);
+        $this->getJson("$path?actor_id={$promoted->id}")->assertOk()->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.target_id', '2');
+        $this->actingAs($master)->getJson($path)->assertOk()->assertJsonPath('data.total', 8)
+            ->assertJsonPath('data.data.5.actor_current_name', null);
+        DB::table('users')->where('id', $master->id)->update(['role' => User::STAFF_ROLE]);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.total', 0);
     }
 
     private function user(string $role): User

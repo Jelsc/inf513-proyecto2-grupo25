@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicProduct;
+use App\Models\ExtensionType;
 use App\Models\User;
 use App\Services\AcademicProductFileService;
+use App\Services\AcademicProductOriginService;
 use App\Services\AcademicProductService;
 use App\Services\BackupArchiveService;
 use App\Services\BackupSnapshotAdapter;
+use App\Services\ExtensionRecordService;
 use App\Services\RepositoryMetricsService;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,6 +66,18 @@ class BackupsTest extends TestCase
     public function test_real_create_restore_verify_preserves_source_and_excludes_credentials(): void
     {
         app(RepositoryMetricsService::class)->recordLoginAttempt(true, $this->admin, '192.0.2.88');
+        $record = app(ExtensionRecordService::class)->create($this->admin, [
+            'extension_type_id' => ExtensionType::query()->value('id'),
+            'title' => 'Private backup activity',
+            'summary' => 'Private backup description',
+            'product_ids' => [$this->product->id],
+        ]);
+        $originText = 'Origin snapshot in encrypted backup';
+        app(AcademicProductOriginService::class)->submit($this->admin, $record, [
+            'product_id' => $this->product->id,
+            'name' => $originText,
+            'summary' => 'Separate submitted text',
+        ]);
         $donationId = (string) Str::uuid();
         DB::table('donation_campaigns')->where('id', 1)->update(['status' => 'published', 'purpose' => 'Conservar los trabajos de grado', 'goal_minor' => 30000]);
         DB::table('campaign_donations')->insert([
@@ -75,6 +90,7 @@ class BackupsTest extends TestCase
         $archives = app(BackupArchiveService::class);
         $bytes = file_get_contents($archives->path($id));
         $this->assertStringNotContainsString('Backup-Password123!', $bytes);
+        $this->assertStringNotContainsString($originText, $bytes);
         $workspace = $archives->workspace((string) Str::uuid());
         $manifest = $archives->unpack($archives->path($id), $workspace, DB::table('backup_runs')->where('id', $id)->value('sha256'));
         $data = json_decode(file_get_contents($workspace.'/data.json'), true);
@@ -90,6 +106,8 @@ class BackupsTest extends TestCase
         $this->assertSame(1, $manifest['rows']['academic_products']);
         $this->assertSame(1, $manifest['rows']['donation_campaigns']);
         $this->assertSame(1, $manifest['rows']['campaign_donations']);
+        $this->assertSame(1, $manifest['rows']['extension_record_products']);
+        $this->assertSame(1, $manifest['rows']['academic_product_origins']);
         $archives->clean($workspace);
         $this->postJson('/api/admin/backups/'.$id.'/restore', ['confirmation' => 'wrong'])->assertUnprocessable();
         $result = $this->postJson('/api/admin/backups/'.$id.'/restore', ['confirmation' => 'RECUPERAR '.$id])->assertOk()->assertJsonPath('data.isolated', true)->assertJsonPath('data.files_verified', 1)->assertJsonPath('data.rows.academic_products', 1)->json('data');
@@ -107,6 +125,8 @@ class BackupsTest extends TestCase
         $this->assertTrue((bool) $recoveredDatabase->query('SELECT recovery_read_only FROM donation_campaigns WHERE id = 1')->fetchColumn());
         $this->assertSame($donationId, $recoveredDatabase->query('SELECT id FROM campaign_donations')->fetchColumn());
         $this->assertSame(200, (int) $recoveredDatabase->query('SELECT amount_minor FROM campaign_donations')->fetchColumn());
+        $this->assertSame($originText, $recoveredDatabase->query('SELECT name FROM academic_product_origins')->fetchColumn());
+        $this->assertSame('pending', $recoveredDatabase->query('SELECT status FROM academic_product_origins')->fetchColumn());
         $this->get('/api/admin/backups/'.$id.'/download')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->getJson('/api/admin/backups/'.$id.'/history')->assertOk()->assertJsonCount(3, 'data.data')
             ->assertJsonPath('data.data.0.actor_id', $this->admin->id)

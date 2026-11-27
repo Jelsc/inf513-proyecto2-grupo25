@@ -43,6 +43,6 @@ export function PublicNewsDetail({ slug, onLogin }: { slug: string | null; onLog
         </div>
       </>}
     </article>
-    <RepositoryFooter page={slug ? `news:${slug}` : 'news:not-found'} detail="institutional" />
+    <RepositoryFooter page={news ? `news:${news.slug}` : null} detail="institutional" />
   </main>
 }

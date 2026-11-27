@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AcademicProduct;
 use App\Models\ExtensionRecord;
+use App\Models\News;
 use App\Models\ResearchProject;
 use App\Models\User;
 use App\Repositories\RepositoryMetricsRepository;
@@ -122,6 +123,8 @@ class RepositoryMetricsService
     {
         if (preg_match('/^product:(AP-[A-Z0-9]{26})$/', $page, $matches) === 1) {
             abort_unless(AcademicProduct::query()->where('code', $matches[1])->where('status', 'published')->exists(), 404);
+        } elseif (preg_match('/^news:([a-z0-9]+(?:-[a-z0-9]+)*)$/', $page, $matches) === 1) {
+            abort_unless(News::query()->where('slug', $matches[1])->where('status', 'published')->exists(), 404);
         } else {
             abort_unless(in_array($page, self::PAGE_KEYS, true), 422, 'La página indicada no está habilitada para métricas.');
             if (str_starts_with($page, 'admin-')) {

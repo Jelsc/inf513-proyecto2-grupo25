@@ -38,5 +38,7 @@ test('creation still uses original API fields and persist-first identity', () =>
   assert.match(source, /setSavedProduct\(result\.data\)/)
   const docs = readFileSync(new URL('../src/ProductEditorial.tsx', import.meta.url), 'utf8')
   assert.match(docs, /form\.set\('is_primary', isPrimary \? '1' : '0'\)/)
-  assert.match(docs, /mode !== 'documents' && <PublicationLifecycle/)
+  const stages = readFileSync(new URL('../src/ProductCreationStages.tsx', import.meta.url), 'utf8')
+  assert.match(stages, /<ProductEditorialPanel[^>]+mode="documents"/)
+  assert.match(stages, /stage === 3 && <ProductReviewActions/)
 })

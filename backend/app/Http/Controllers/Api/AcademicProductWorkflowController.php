@@ -82,7 +82,7 @@ class AcademicProductWorkflowController extends Controller
 
     public function publish(Request $request, AcademicProduct $product, AcademicProductEditorialService $editorial): JsonResponse
     {
-        return response()->json(['data' => $editorial->present($editorial->publish($request->user(), $product))]);
+        return $this->decision($request, $editorial, $editorial->publish($request->user(), $product));
     }
 
     private function decision(Request $request, AcademicProductEditorialService $editorial, AcademicProduct $product): JsonResponse

@@ -60,7 +60,7 @@ class PortalController extends Controller
         $data = $products->publicByCode($code);
         $metrics->recordProductView($code, $this->eventId($request));
 
-        return response()->json(['data' => $data]);
+        return response()->json(['data' => $data])->header('Cache-Control', 'no-store');
     }
 
     public function downloadProductFile(Request $request, string $code, AcademicProductFileService $files, RepositoryMetricsService $metrics)

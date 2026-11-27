@@ -4,6 +4,9 @@ import { api } from './api'
 import { Pagination } from './Pagination'
 import type { CatalogIdentity, CatalogProduct, StaffIdentity } from './catalog-types'
 import { ProductEditorialPanel, ProductReviewQueue } from './ProductEditorial'
+import { CatalogDialog } from './CatalogDialog'
+import { PublicationLifecycle } from './PublicationLifecycle'
+import { ProductReviewActions } from './ProductReviewActions'
 import { GuidedForm } from './GuidedForm'
 import { ProductCreationStages } from './ProductCreationStages'
 import { CompactReviewForm } from './CompactReviewForm'
@@ -38,6 +41,28 @@ const statusLabel: Record<CatalogProduct['status'], string> = {
   withdrawn: 'Retirado',
 }
 
+function CatalogProductActions({ product, identity, onEdit, onChanged }: {
+  product: CatalogProduct; identity: CatalogIdentity; onEdit: () => void; onChanged: (updated?: CatalogProduct) => void
+}) {
+  const [dialog, setDialog] = useState<'files' | 'publication' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const canManage = identity.role === 'administrator' || product.owner_id === identity.id
+  const closeDialog = () => setDialog(null)
+
+  return <div className="catalog-product-actions">
+    {canManage && ['draft', 'observed'].includes(product.status) && <button className="text-button" type="button" onClick={onEdit}>Editar</button>}
+    <button className="text-button" type="button" aria-haspopup="dialog" onClick={() => setDialog('files')}>Archivos e historial</button>
+    <ProductReviewActions product={product} identity={identity} compact onChanged={onChanged} />
+    {canManage && <button className="text-button" type="button" aria-haspopup="dialog" onClick={() => setDialog('publication')}>Publicación y versiones</button>}
+    {dialog === 'files' && <CatalogDialog title="Archivos e historial" description={`${product.code} · ${product.title}`} dismissLabel="Cerrar" busy={busy} onClose={closeDialog}>
+      <ProductEditorialPanel product={product} identity={identity} mode="files-history" onChanged={onChanged} onBusyChange={setBusy} />
+    </CatalogDialog>}
+    {dialog === 'publication' && <CatalogDialog title="Publicación y versiones" description={`${product.code} · ${product.title}`} dismissLabel="Cerrar" busy={busy} onClose={closeDialog}>
+      <PublicationLifecycle product={product} identity={identity} onChanged={onChanged} onBusyChange={setBusy} />
+    </CatalogDialog>}
+  </div>
+}
+
 export function ProductCatalog({ identity, reviewOnly = false, initialCreate = false }: { identity: CatalogIdentity | StaffIdentity; reviewOnly?: boolean; initialCreate?: boolean }) {
   const administrator = identity.role === 'administrator'
   const classificationOnly = identity.role === 'administrative_staff'
@@ -46,7 +71,6 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
   const [meta, setMeta] = useState<CatalogMeta>({ current_page: 1, last_page: 1, per_page: 12, total: 0 })
   const [editing, setEditing] = useState<CatalogProduct | null>(null)
   const [editingTaxonomy, setEditingTaxonomy] = useState<TaxonomyEdit | null>(null)
-  const [expandedProductId, setExpandedProductId] = useState<number | null>(null)
   const [taxonomyKind, setTaxonomyKind] = useState<TaxonomyKind>('product-types')
   const [queryDraft, setQueryDraft] = useState('')
   const [search, setSearch] = useState('')
@@ -66,9 +90,21 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
     if (product) { setEditing(product); setSavedProduct(null) }
     setCreating(true)
   }
-  function reloadSaved() {
+  function refreshProducts(updated?: CatalogProduct) {
+    if (updated) {
+      setProducts((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setSavedProduct((current) => current?.id === updated.id ? updated : current)
+    }
     setRefresh((value) => value + 1)
-    if (savedProduct) void api<{ data: CatalogProduct }>(`/api/catalog/products/${savedProduct.id}`).then((result) => setSavedProduct(result.data)).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'No se pudo actualizar el borrador.'))
+  }
+
+  function reloadSaved(updated?: CatalogProduct) {
+    refreshProducts(updated)
+    if (!updated && savedProduct) {
+      void api<{ data: CatalogProduct }>(`/api/catalog/products/${savedProduct.id}`)
+        .then(({ data }) => setSavedProduct((current) => current?.id === data.id && current.status === savedProduct.status ? data : current))
+        .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'No se pudo actualizar el borrador.'))
+    }
   }
 
   useEffect(() => {
@@ -245,14 +281,10 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
           <button className="secondary-button" type="submit">Buscar</button>
         </form>
         {loading ? <p className="catalog-state" role="status" aria-busy="true">Cargando productos…</p> : products.length === 0 ? <p className="catalog-state" role="status">{search || typeFilter ? 'No hay productos que coincidan con la búsqueda.' : 'Todavía no hay productos registrados.'}</p> :
-          <ul className="catalog-products">{products.map((product) => {
-            const canEdit = (administrator || product.owner_id === identity.id) && ['draft', 'observed'].includes(product.status)
-            return <li className="catalog-product" key={product.id}>
-              <div className="catalog-product-copy"><div className="catalog-product-meta"><span className="catalog-code">{product.code}</span><span className={`catalog-status ${product.status}`}>{statusLabel[product.status]}</span></div><h3>{product.title}</h3><p className="catalog-authors">{product.authors.map((author) => author.name).join(' · ')}</p><p className="catalog-detail">{product.product_type.name} · {product.production_year} · {product.career_unit}</p><p className="catalog-summary">{product.summary}</p><p className="catalog-file-count">{product.active_files_count} {product.active_files_count === 1 ? 'archivo' : 'archivos'}</p></div>
-              <div className="catalog-product-actions">{canEdit && <button className="text-button" type="button" onClick={() => openProduct(product)}>Editar</button>}<button className="text-button" type="button" aria-expanded={expandedProductId === product.id} onClick={() => setExpandedProductId((current) => current === product.id ? null : product.id)}>{expandedProductId === product.id ? 'Cerrar detalle' : 'Archivos e historial'}</button></div>
-              {expandedProductId === product.id && <div className="catalog-product-details"><ProductEditorialPanel product={product} identity={identity} onChanged={() => setRefresh((value) => value + 1)} /></div>}
-            </li>
-          })}</ul>
+          <ul className="catalog-products">{products.map((product) => <li className="catalog-product" key={product.id}>
+            <div className="catalog-product-copy"><div className="catalog-product-meta"><span className="catalog-code">{product.code}</span><span className={`catalog-status ${product.status}`}>{statusLabel[product.status]}</span></div><h3>{product.title}</h3><p className="catalog-authors">{product.authors.map((author) => author.name).join(' · ')}</p><p className="catalog-detail">{product.product_type.name} · {product.production_year} · {product.career_unit}</p><p className="catalog-summary">{product.summary}</p><p className="catalog-file-count">{product.active_files_count} {product.active_files_count === 1 ? 'archivo' : 'archivos'}</p></div>
+            <CatalogProductActions product={product} identity={identity} onEdit={() => openProduct(product)} onChanged={refreshProducts} />
+          </li>)}</ul>
         }
         {products.length > 0 && <Pagination className="catalog-pagination" label="Páginas de productos" page={meta.current_page} lastPage={meta.last_page} busy={loading} onPageChange={(page) => { setLoading(true); setPageRequest({ page }) }} />}
       </section>

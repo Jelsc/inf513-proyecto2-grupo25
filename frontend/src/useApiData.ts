@@ -3,12 +3,13 @@ import { api } from './api'
 
 type LoadResult<T> = { status: 'ready'; data: T } | { status: 'error'; message: string }
 
-export function useApiData<T>(url: string, fallback: string, revision: string | number = 0) {
+export function useApiData<T>(url: string | null, fallback: string, revision: string | number = 0) {
   const [attempt, setAttempt] = useState(0)
   const key = JSON.stringify([url, revision, attempt])
   const [result, setResult] = useState<{ key: string; state: LoadResult<T> } | null>(null)
 
   useEffect(() => {
+    if (url === null) return
     const controller = new AbortController()
     void api<{ data: T }>(url, { signal: controller.signal })
       .then(({ data }) => {

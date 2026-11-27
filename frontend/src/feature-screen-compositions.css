@@ -43,9 +43,13 @@
 .review-evidence { display: grid; gap: 8px; min-width: 0; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .review-queue-product .review-evidence > :is(h4, p) { margin: 0; }
 .review-evidence .product-file-list { margin: 4px 0 0; }
+.review-evidence > .primary-button { justify-self: start; margin: 0; }
+.review-queue-actions > .catalog-status { align-self: flex-start; }
 html[data-theme="night"] .editorial-review-screen :is(.page-heading h1, .review-queue-product .text-button) { color: var(--navy); }
 html[data-theme="night"] .editorial-review-screen .review-queue-actions .secondary-button { color: var(--navy); border-color: var(--navy); }
 html[data-theme="night"] .editorial-review-screen .review-queue-actions .primary-button { color: var(--paper); }
+html[data-theme="night"] .review-evidence > .primary-button { color: var(--surface); }
+html[data-theme="night"] .product-review-queue > .success-message { color: var(--ink); }
 .product-editorial-panel { gap: 16px 24px; padding-block: 18px 8px; }
 .product-editorial-heading { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .publication-lifecycle { padding: 22px; border: 1px solid var(--line); border-top: 3px solid var(--brand-blue); background: color-mix(in srgb, var(--brand-blue) 3%, var(--surface)); }

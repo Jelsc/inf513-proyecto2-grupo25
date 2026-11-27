@@ -67,13 +67,13 @@ class AcademicProductEditorialService
         );
     }
 
-    public function publish(User $administrator, AcademicProduct $product): AcademicProduct
+    public function publish(User $actor, AcademicProduct $product): AcademicProduct
     {
-        $this->assertAdministrator($administrator);
+        abort_unless($actor->canPublishCatalogProducts(), 403, 'No tenés permiso para publicar productos.');
 
         return $this->workflow->transition(
             $product,
-            $administrator,
+            $actor,
             'approved',
             'published',
             ['published_at' => now()],
@@ -94,14 +94,14 @@ class AcademicProductEditorialService
             return $this->present($product);
         }
 
-        $release = $product->status === 'published' ? $product->pendingReviewRelease : null;
+        $release = $product->status === 'published' ? $product->editorialRelease : null;
 
         return [
             'id' => $product->id,
             'code' => $product->code,
             'title' => $release?->metadata['title'] ?? $product->title,
             'authors' => $release ? $release->metadata['authors'] : $product->authors->pluck('name')->all(),
-            'status' => 'in_review',
+            'status' => $release?->status ?? $product->status,
             'submitted_at' => $release ? null : $product->submitted_at,
             'review_release_id' => $release?->id,
         ];
@@ -111,9 +111,9 @@ class AcademicProductEditorialService
     {
         $this->assertReviewer($actor);
 
-        return DB::transaction(function () use ($product, $publications): array {
+        return DB::transaction(function () use ($actor, $product, $publications): array {
             $locked = AcademicProduct::query()->lockForUpdate()->findOrFail($product->id);
-            [$release, $file] = $this->reviewSubject($locked);
+            [$release, $file] = $this->reviewSubject($locked, includeApproved: $actor->canPublishCatalogProducts());
             $metadata = $release?->metadata ?? $publications->metadata($locked);
             $consent = $file ? $publications->authorization($locked, $release, $file->id, $metadata) : null;
 
@@ -139,10 +139,11 @@ class AcademicProductEditorialService
     }
 
     /** @return array{?ProductRelease, ?AcademicProductFile} */
-    private function reviewSubject(AcademicProduct $product): array
+    private function reviewSubject(AcademicProduct $product, bool $includeApproved = false): array
     {
-        $release = $product->status === 'published' ? $product->pendingReviewRelease()->first() : null;
-        abort_unless($release || $product->status === 'in_review', 404, 'No hay un envío pendiente para revisar.');
+        $statuses = $includeApproved ? ['in_review', 'approved'] : ['in_review'];
+        $release = $product->status === 'published' ? $product->editorialRelease()->whereIn('status', $statuses)->first() : null;
+        abort_unless($release || in_array($product->status, $statuses, true), 404, 'No hay un envío pendiente para revisar.');
         $files = $product->files()->where('is_active', true);
         $file = $release
             ? $files->where('candidate_release_id', $release->id)->where('id', $release->primary_file_id)->first()
@@ -173,11 +174,6 @@ class AcademicProductEditorialService
     private function assertOwnerOrAdministrator(User $user, AcademicProduct $product): void
     {
         abort_unless($user->isAdministrator() || $product->owner_id === $user->id, 403, 'Solo quien registró este producto o una persona administradora puede realizar esta acción.');
-    }
-
-    private function assertAdministrator(User $user): void
-    {
-        abort_unless($user->is_active && $user->isAdministrator(), 403, 'Solo una persona administradora puede revisar o publicar productos.');
     }
 
     private function assertReviewer(User $user): void

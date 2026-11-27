@@ -3,12 +3,13 @@ import { api } from './api'
 import { InstitutionalBrand, InstitutionalContact } from './InstitutionalContext'
 import { useInstitution } from './institutional-store'
 
-export function RepositoryFooter({ page, detail }: { page: string; detail?: string }) {
+export function RepositoryFooter({ page, detail }: { page: string | null; detail?: string }) {
   const { values, loading, error } = useInstitution()
   const [count, setCount] = useState<number | null>(null)
   const [eventId] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
+    if (!page) return
     void api<{ count: number }>('/api/metrics/page-visits', { method: 'POST', body: JSON.stringify({ page, event_id: eventId }) })
       .then((result) => setCount(result.count)).catch(() => undefined)
   }, [page, eventId])

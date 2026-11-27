@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicProduct;
+use App\Models\News;
 use App\Models\ProductType;
 use App\Models\RepositoryMetricEvent;
 use App\Models\ResearchLine;
@@ -41,6 +42,41 @@ class RepositoryMetricsTest extends TestCase
 
         $draft = $this->createProduct($owner, 'draft');
         $this->postJson('/api/metrics/page-visits', ['page' => 'product:'.$draft->code, 'event_id' => (string) Str::uuid()])->assertNotFound();
+    }
+
+    public function test_page_counter_accepts_only_published_news_slugs(): void
+    {
+        $published = News::query()->create([
+            'title' => 'Published story',
+            'slug' => 'published-story',
+            'summary' => 'Summary',
+            'body' => 'Body',
+            'status' => 'published',
+            'published_at' => now(),
+        ]);
+        News::query()->create([
+            'title' => 'Draft story',
+            'slug' => 'draft-story',
+            'summary' => 'Summary',
+            'body' => 'Body',
+            'status' => 'draft',
+        ]);
+
+        $eventId = (string) Str::uuid();
+        $this->postJson('/api/metrics/page-visits', ['page' => 'news:'.$published->slug, 'event_id' => $eventId])
+            ->assertOk()->assertJsonPath('count', 1);
+        $this->postJson('/api/metrics/page-visits', ['page' => 'news:'.$published->slug, 'event_id' => $eventId])
+            ->assertOk()->assertJsonPath('count', 1);
+        $this->postJson('/api/metrics/page-visits', ['page' => 'news:'.$published->slug, 'event_id' => (string) Str::uuid()])
+            ->assertOk()->assertJsonPath('count', 2);
+        $this->getJson('/api/metrics/page-visits?page=news%3Apublished-story')
+            ->assertOk()->assertJsonPath('count', 2);
+
+        $this->postJson('/api/metrics/page-visits', ['page' => 'news:draft-story', 'event_id' => (string) Str::uuid()])->assertNotFound();
+        $this->getJson('/api/metrics/page-visits?page=news%3Adraft-story')->assertNotFound();
+        $this->getJson('/api/metrics/page-visits?page=news%3Aunknown-story')->assertNotFound();
+        $this->postJson('/api/metrics/page-visits', ['page' => 'news:Bad--Slug', 'event_id' => (string) Str::uuid()])->assertUnprocessable();
+        $this->assertDatabaseCount('repository_metric_events', 2);
     }
 
     public function test_page_counter_rate_limits_repeated_events(): void
