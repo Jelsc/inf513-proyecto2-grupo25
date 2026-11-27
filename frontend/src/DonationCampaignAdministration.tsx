@@ -3,9 +3,10 @@ import { api } from './api'
 import { administrationEndpoint, formatCampaignAmount, parseCampaignAmount, type Campaign } from './donation-campaign'
 import { formatTimestamp } from './repository-dates'
 import './donation-campaign.css'
+import { formatAccountReference } from './admin-references'
 
 type AdministrativeCampaign = Campaign & { version: number; read_only: boolean }
-type GoalEntry = { id: number; actor_id: number | null; created_at: string; old_goal_minor: number; new_goal_minor: number }
+type GoalEntry = { id: number; actor_id: number | null; actor_current_name?: string | null; created_at: string; old_goal_minor: number; new_goal_minor: number }
 type GoalHistory = { entries: GoalEntry[]; page: number; has_more: boolean }
 const statuses = { draft: 'Borrador', published: 'Publicada', closed: 'Cerrada' }
 
@@ -120,7 +121,7 @@ export function DonationCampaignAdministration() {
         {historyLoading && <p role="status">Cargando historial…</p>}
         {historyFailed && <p className="alert" role="alert">No se pudo cargar la página {historyRequest.page} del historial. <button type="button" className="text-button" onClick={() => loadHistory(historyRequest.page)}>Reintentar historial</button></p>}
         {history && (history.entries.length
-          ? <ol>{history.entries.map((entry) => <li key={entry.id}><strong className="campaign-figures">De {formatCampaignAmount(entry.old_goal_minor)} a {formatCampaignAmount(entry.new_goal_minor)}</strong><small><time dateTime={entry.created_at}>{formatTimestamp(entry.created_at)}</time> · {entry.actor_id === null ? 'Sin cuenta identificada' : `Cuenta n.º ${entry.actor_id}`}</small></li>)}</ol>
+          ? <ol>{history.entries.map((entry) => <li key={entry.id}><strong className="campaign-figures">De {formatCampaignAmount(entry.old_goal_minor)} a {formatCampaignAmount(entry.new_goal_minor)}</strong><small><time dateTime={entry.created_at}>{formatTimestamp(entry.created_at)}</time> · {formatAccountReference(entry.actor_id, entry.actor_current_name)}</small></li>)}</ol>
           : <p>{history.page === 1 ? 'Todavía no hay cambios de meta posteriores a la publicación.' : 'No hay cambios de meta en esta página.'}</p>)}
         {history && (history.page > 1 || history.has_more) && <nav className="form-actions" aria-label="Páginas del historial">
           <span aria-live="polite">Página {history.page}</span>

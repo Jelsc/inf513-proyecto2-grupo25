@@ -17,6 +17,7 @@ class NewsPhotoController extends Controller
         $data = $request->validate([
             'photo' => ['required', 'file', 'max:5120'],
             'alt_text' => ['nullable', 'string', 'max:200'],
+            'pending' => ['sometimes', 'boolean'],
         ], [
             'photo.required' => 'Seleccioná una foto.',
             'photo.file' => 'No se pudo recibir el archivo de la foto.',
@@ -25,12 +26,20 @@ class NewsPhotoController extends Controller
             'alt_text.max' => 'La descripción no puede superar los 200 caracteres.',
         ]);
 
-        return response()->json(['data' => $photos->attach($newsItem, $data['photo'], $data['alt_text'] ?? null)], 201);
+        $owner = ($data['pending'] ?? false) ? $request->user()->id : null;
+
+        $photo = $photos->attach($newsItem, $data['photo'], $data['alt_text'] ?? null, $owner);
+        $payload = ['data' => $photo];
+        if ($owner !== null) {
+            $payload['pending'] = $photo->pending_owner_id !== null;
+        }
+
+        return response()->json($payload, 201);
     }
 
-    public function show(News $newsItem, string $photoId, NewsPhotoService $photos): BinaryFileResponse
+    public function show(Request $request, News $newsItem, string $photoId, NewsPhotoService $photos): BinaryFileResponse
     {
-        return $photos->adminPhoto($newsItem, $photoId);
+        return $photos->adminPhoto($newsItem, $photoId, $request->user()->id);
     }
 
     public function showPublished(string $slug, string $photoId, NewsPhotoService $photos): BinaryFileResponse
@@ -38,9 +47,9 @@ class NewsPhotoController extends Controller
         return $photos->publishedPhoto($slug, $photoId);
     }
 
-    public function destroy(News $newsItem, string $photoId, NewsPhotoService $photos): Response
+    public function destroy(Request $request, News $newsItem, string $photoId, NewsPhotoService $photos): Response
     {
-        $photos->remove($newsItem, $photoId);
+        $photos->remove($newsItem, $photoId, $request->user()->id, $request->boolean('pending'));
 
         return response()->noContent();
     }

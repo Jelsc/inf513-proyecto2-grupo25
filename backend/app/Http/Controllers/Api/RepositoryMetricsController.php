@@ -31,7 +31,10 @@ class RepositoryMetricsController extends Controller
 
     public function loginEvents(): JsonResponse
     {
-        $events = RepositoryMetricEvent::query()->where('event_type', 'login')->latest()->paginate(30);
+        $events = RepositoryMetricEvent::query()
+            ->leftJoin('users', 'users.id', '=', 'repository_metric_events.user_id')
+            ->where('event_type', 'login')->latest('repository_metric_events.created_at')
+            ->paginate(30, ['repository_metric_events.*', 'users.name as user_current_name']);
 
         return response()->json(['data' => $events->through(fn (RepositoryMetricEvent $event) => [
             'id' => $event->id,
@@ -39,6 +42,7 @@ class RepositoryMetricsController extends Controller
             'source_ip' => $event->source_ip,
             'occurred_at' => $event->created_at?->toIso8601String(),
             'user_id' => $event->user_id,
+            'user_current_name' => $event->user_current_name,
         ])]);
     }
 }

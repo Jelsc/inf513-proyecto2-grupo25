@@ -26,6 +26,8 @@ docker compose --env-file backend/.env up -d --build
 docker compose --env-file backend/.env exec -T api php artisan migrate --force
 ```
 
+Agrega las [clasificaciones académicas iniciales](#clasificaciones-académicas-iniciales) si todavía no están disponibles.
+
 **Solo para la demo local**, después de `migrate`, crea las [cuentas de demostración](#cuentas-de-demostración-locales):
 
 ```powershell
@@ -59,6 +61,8 @@ php artisan key:generate
 php artisan migrate
 ```
 
+Agrega las [clasificaciones académicas iniciales](#clasificaciones-académicas-iniciales) si todavía no están disponibles.
+
 **Solo para la demo local**, después de `migrate`, crea las [cuentas de demostración](#cuentas-de-demostración-locales) desde `backend/`:
 
 ```powershell
@@ -81,6 +85,22 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
 Abre <http://127.0.0.1:5173>. Vite reenvía `/api` y `/sanctum` a `http://127.0.0.1:8000`; mantén las solicitudes en el origen del frontend para que las cookies de sesión de Sanctum funcionen. Si la API escucha en otra dirección, configura `API_PROXY_TARGET` en la terminal donde se inicia Vite. Consulta [subidas privadas y despliegue en servidor](#subidas-privadas-y-despliegue-en-servidor) para los límites de disco y solicitudes.
+
+## Clasificaciones académicas iniciales
+
+Después de migrar, agrega las líneas de investigación y áreas temáticas iniciales con el seeder dedicado. Desde `backend/`, ejecuta:
+
+```powershell
+php artisan db:seed --class=AcademicTaxonomySeeder
+```
+
+Con Compose, desde la raíz:
+
+```powershell
+docker compose --env-file backend/.env exec -T api php artisan db:seed --class=AcademicTaxonomySeeder
+```
+
+El seeder estándar también incluye estas clasificaciones. Puedes repetir el comando dedicado en una base existente: conserva las entradas existentes, incluso las deshabilitadas, y no cambia los tipos de producto ni de extensión.
 
 ## Idioma y zona horaria
 
@@ -152,5 +172,15 @@ docker compose --env-file backend/.env config --quiet
 La recuperación de cuentas requiere SMTP configurado y un `FRONTEND_ORIGIN` de confianza. La difusión utiliza una declaración provisional que exige validación legal institucional o de todos los autores. Las publicaciones restringidas actuales mantienen los metadatos públicos; sus archivos permanecen accesibles únicamente para el propietario o administrador. Los registros publicados existentes se cargan sin verificación de consentimiento y con las descargas públicas bloqueadas.
 
 Las copias de seguridad requieren una clave de cifrado de archivo independiente; se requiere la custodia de la clave de aplicación coincidente para los datos de auditoría cifrados. La recuperación viene deshabilitada por defecto y solo valida en un entorno aislado de pruebas (sandbox) de base de datos y archivos generado. Nunca realiza un cambio en vivo. El catálogo de origen y las claves deben preservarse por separado. Los horizontes de retención de auditoría y copias de seguridad requieren procedimientos de operador aprobados institucionalmente; no se implementa destrucción automática de evidencias.
+
+### Respaldo y recuperación de Noticias
+
+Antes de desplegar el editor por bloques, verificá una recuperación conjunta de PostgreSQL y del disco privado `news_photos` (`backend/storage/app/news-photos` en la configuración predeterminada). La copia institucional incluye las filas de `news`, pero actualmente excluye las filas de `news_photos` y sus archivos. Una copia institucional marcada como lista no basta para recuperar las fotos ni las portadas.
+
+1. Pausá las escrituras y esperá a que finalicen las subidas, los guardados y las tareas que escriban en estos recursos. Capturá un volcado completo de PostgreSQL y la copia del disco privado en la misma ventana sin escrituras. Conservá ambos bajo el mismo identificador de recuperación y protegé los dos artefactos.
+2. Restaurá los dos artefactos en un entorno aislado con el disco privado fuera de la raíz web. Comprobá que cada fila de `news_photos` tenga su archivo con el mismo ID y suma SHA-256, y que cada bloque y portada referencien fotos confirmadas de su propia noticia.
+3. Verificá el portal y las rutas binarias: una portada seleccionada, una noticia anterior al editor por bloques, y fotos de borradores o pendientes inaccesibles desde el portal. Conservá la evidencia de esa prueba antes de migrar o habilitar las subidas.
+
+Si necesitás volver a una versión anterior del backend, restaurá el par verificado previo al despliegue antes de reabrir el portal. El backend anterior no reconoce el estado pendiente, por lo que no debe atender tráfico con filas pendientes del editor nuevo.
 
 Los datos locales persisten en los volúmenes nombrados `postgres_data` y `laravel_storage`. `docker compose down --volumes` elimina de forma permanente dichos volúmenes de base de datos local y archivos subidos.

@@ -10,7 +10,7 @@ function formatPeriod(start: string | null, end: string | null) {
   return `${start ? formatCalendarDate(start) : 'Sin fecha de inicio'} — ${end ? formatCalendarDate(end) : 'En curso'}`
 }
 
-type ModuleIdentity = { id: number; role: 'administrator' | 'teacher' | 'student' }
+type ModuleIdentity = { id: number; role: 'administrator' | 'administrative_staff' | 'teacher' | 'student' }
 type ResearchLine = { id: number; name: string; is_active: boolean }
 type ExtensionType = { id: number; name: string; is_active: boolean }
 type Researcher = { id: number; name: string; career_unit: string | null; position: number }
@@ -46,6 +46,7 @@ type ModuleKind = 'research' | 'extension'
 
 export function ResearchExtensionModules({ identity, detailRoute, initialModule = 'research' }: { identity: ModuleIdentity; detailRoute?: string; initialModule?: ModuleKind }) {
   const administrator = identity.role === 'administrator'
+  const classificationOnly = identity.role === 'administrative_staff'
   const [module, setModule] = useState<ModuleKind>(initialModule)
   const [projects, setProjects] = useState<ResearchProject[]>([])
   const [activities, setActivities] = useState<ExtensionRecord[]>([])
@@ -73,7 +74,7 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
   const [detailError, setDetailError] = useState('')
 
   useEffect(() => {
-    if (!detailRoute) return
+    if (!detailRoute || classificationOnly) return
     const research = detailRoute.startsWith('/research/projects/')
     const id = detailRoute.split('/').pop()
     const controller = new AbortController()
@@ -82,9 +83,10 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
       .catch((reason: unknown) => { if (!controller.signal.aborted) setDetailError(reason instanceof Error ? reason.message : 'No se pudo cargar el registro.') })
       .finally(() => { if (!controller.signal.aborted) setDetailLoading(false) })
     return () => controller.abort()
-  }, [detailRoute])
+  }, [classificationOnly, detailRoute])
 
   useEffect(() => {
+    if (classificationOnly) return
     let current = true
     const params = new URLSearchParams({ page: String(projectPageRequest.page), per_page: '10' })
     void api<{ data: ResearchProject[]; meta: PageMeta }>(`/api/research/projects?${params}`)
@@ -98,9 +100,10 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
       .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : 'No se pudieron cargar los proyectos de investigación.') })
       .finally(() => { if (current) setProjectLoading(false) })
     return () => { current = false }
-  }, [identity.role, projectPageRequest, refresh])
+  }, [classificationOnly, identity.role, projectPageRequest, refresh])
 
   useEffect(() => {
+    if (classificationOnly) return
     let current = true
     const params = new URLSearchParams({ page: String(activityPageRequest.page), per_page: '10' })
     void api<{ data: ExtensionRecord[]; meta: PageMeta }>(`/api/extension/records?${params}`)
@@ -114,16 +117,20 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
       .catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : 'No se pudieron cargar los registros de extensión y vinculación.') })
       .finally(() => { if (current) setActivityLoading(false) })
     return () => { current = false }
-  }, [activityPageRequest, identity.role, refresh])
+  }, [activityPageRequest, classificationOnly, identity.role, refresh])
 
   const loadLookups = useCallback(async () => {
+    if (classificationOnly) {
+      const result = await api<{ data: ExtensionType[] }>('/api/admin/extension/types')
+      return { lines: [], types: result.data, products: [] }
+    }
     const [catalog, types, productsResult] = await Promise.all([
       api<{ data: { research_lines: ResearchLine[] } }>('/api/catalog/taxonomies'),
       api<{ data: ExtensionType[] }>('/api/extension/types'),
       api<{ data: CatalogProduct[] }>('/api/catalog/products?per_page=50'),
     ])
     return { lines: catalog.data.research_lines, types: types.data, products: productsResult.data }
-  }, [])
+  }, [classificationOnly])
 
   useEffect(() => {
     let current = true
@@ -267,6 +274,24 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
     if (!availableProducts.some((available) => available.id === product.id)) availableProducts.push(product)
   })
 
+  const typeAdministration = <section className="extension-types-panel" aria-labelledby="extension-types-heading">
+    <div><h2 id="extension-types-heading">Tipos de extensión y vinculación</h2><p className="muted">Deshabilitar un tipo lo quita de las opciones nuevas y conserva los registros que ya lo usan.</p></div>
+    <div className="extension-types-grid">
+      <CompactReviewForm className="extension-type-form" onSubmit={saveExtensionType} key={editingType?.id ?? 'new-type'} title="Tipo de actividad" help="Revise el nombre antes de guardar.">
+        <label htmlFor="extension-type-name">Nombre del tipo<input id="extension-type-name" name="name" required maxLength={160} defaultValue={editingType?.name} /></label>
+        <div className="taxonomy-form-actions"><button className="primary-button" type="submit" disabled={saving}>{saving ? 'Guardando…' : editingType ? 'Guardar cambios' : 'Agregar tipo'}</button>{editingType && <button className="text-button" type="button" onClick={() => setEditingType(null)}>Cancelar</button>}</div>
+      </CompactReviewForm>
+      {lookupLoading ? <p role="status">Cargando tipos…</p> : extensionTypes.length === 0 ? <p>No hay tipos de extensión registrados.</p> : <ul className="extension-type-list">{extensionTypes.map((type) => <li key={type.id}><span><strong>{type.name}</strong><small>{type.is_active ? 'Activo' : 'Deshabilitado'}</small></span><div><button className="text-button" type="button" onClick={() => setEditingType(type)}>Editar</button><button className="text-button" type="button" disabled={saving} onClick={() => void toggleExtensionType(type)}>{type.is_active ? 'Deshabilitar' : 'Habilitar'}</button></div></li>)}</ul>}
+    </div>
+  </section>
+
+  if (classificationOnly) return <section className="research-extension-workspace" aria-labelledby="modules-heading">
+    <div className="page-heading"><div><h1 id="modules-heading">Investigación y extensión</h1><p className="muted">Administrá los tipos de actividad. Las líneas de investigación y las áreas temáticas se administran desde el catálogo.</p></div></div>
+    {error && <p className="alert" role="alert">{error}</p>}
+    {notice && <p className="success-message" role="status">{notice}</p>}
+    {typeAdministration}
+  </section>
+
   return <section className="research-extension-workspace" aria-labelledby="modules-heading">
     {detailRoute ? <section className="module-detail-page" aria-labelledby="module-detail-title">
       <nav className="news-breadcrumb" aria-label="Ruta de navegación"><a href="/">Inicio</a><span>/</span><span>{detailRoute.startsWith('/research/projects/') ? 'Investigación' : 'Extensión y vinculación'}</span><span>/</span><span aria-current="page">Detalle</span></nav>
@@ -348,16 +373,7 @@ export function ResearchExtensionModules({ identity, detailRoute, initialModule 
       </section>
     </div>}
 
-    {administrator && !editorOpen && <section className="extension-types-panel" aria-labelledby="extension-types-heading">
-      <div><p className="eyebrow">Administración</p><h2 id="extension-types-heading">Tipos de extensión y vinculación</h2><p className="muted">Los tipos usados se deshabilitan en lugar de eliminarse.</p></div>
-      <div className="extension-types-grid">
-        <CompactReviewForm className="extension-type-form" onSubmit={saveExtensionType} key={editingType?.id ?? 'new-type'} title="Tipo de actividad" help="Revise el nombre antes de guardar. Los tipos usados se deshabilitan; no se eliminan.">
-          <label htmlFor="extension-type-name">Nombre del tipo<input id="extension-type-name" name="name" required maxLength={160} defaultValue={editingType?.name} /></label>
-          <div className="taxonomy-form-actions"><button className="primary-button" type="submit" disabled={saving}>{saving ? 'Guardando…' : editingType ? 'Guardar cambios' : 'Agregar tipo'}</button>{editingType && <button className="text-button" type="button" onClick={() => setEditingType(null)}>Cancelar</button>}</div>
-        </CompactReviewForm>
-        <ul className="extension-type-list">{extensionTypes.map((type) => <li key={type.id}><span><strong>{type.name}</strong><small>{type.is_active ? 'Activo' : 'Deshabilitado'}</small></span><div><button className="text-button" type="button" onClick={() => setEditingType(type)}>Editar</button><button className="text-button" type="button" disabled={saving} onClick={() => void toggleExtensionType(type)}>{type.is_active ? 'Deshabilitar' : 'Habilitar'}</button></div></li>)}</ul>
-      </div>
-    </section>}
+    {administrator && !editorOpen && typeAdministration}
     </>}
   </section>
 }

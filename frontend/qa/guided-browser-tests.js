@@ -1,4 +1,10 @@
 /* Run only from guided-fixture.html. Every API request there is intercepted before rendering. */
+function setFixtureValue(field, value) {
+  if (field instanceof HTMLTextAreaElement && field.name === 'body') {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, value)
+  } else field.value = value
+}
+
 export async function runCreationChecks() {
   if (!location.pathname.endsWith('/qa/guided-fixture.html')) throw new Error('Fixture-only test')
   const flow = new URLSearchParams(location.search).get('flow') ?? 'product'
@@ -30,7 +36,7 @@ export async function runCreationChecks() {
       if (element instanceof HTMLSelectElement) {
         const option = [...element.options].find((candidate) => candidate.value && !candidate.disabled)
         if (option) option.selected = true
-      } else if (values[element.name] !== undefined) element.value = values[element.name]
+      } else if (values[element.name] !== undefined) setFixtureValue(element, values[element.name])
       element.dispatchEvent(new Event('input', { bubbles: true }))
       element.dispatchEvent(new Event('change', { bubbles: true }))
     }
@@ -105,8 +111,9 @@ export async function runCreationChecks() {
     await press('.creation-toolbar button')
     check(document.querySelector('.persisted-product-flow')?.textContent.includes('ID 501'), 'Cancel/resume retains saved draft without deletion or recreation')
   } else {
-    const expected = flow === 'research' ? ['research_line_id', 'title', 'researchers', 'product_ids', 'start_date', 'end_date', 'summary'] : flow === 'extension' ? ['extension_type_id', 'title', 'organization_name', 'participants', 'start_date', 'end_date', 'summary'] : flow === 'news' ? ['title', 'summary', 'body'] : ['name', 'email', 'role', 'password']
-    check(JSON.stringify(Object.keys(body).sort()) === JSON.stringify(expected.sort()), 'Existing API payload field set is unchanged')
+    const expected = flow === 'research' ? ['research_line_id', 'title', 'researchers', 'product_ids', 'start_date', 'end_date', 'summary'] : flow === 'extension' ? ['extension_type_id', 'title', 'organization_name', 'participants', 'start_date', 'end_date', 'summary'] : flow === 'news' ? ['title', 'summary', 'body', 'composition', 'cover_photo_id', 'edit_token'] : ['name', 'email', 'role', 'password']
+    check(JSON.stringify(Object.keys(body).sort()) === JSON.stringify(expected.sort()), 'API payload matches the creation contract')
+    if (flow === 'news') check(body.composition.version === 1 && body.composition.blocks[0].text === body.body && body.cover_photo_id === null, 'Text-only news composes one block without a cover')
     check(!visible('.guided-form'), 'Successful save returns to the list')
     await press('.creation-toolbar button')
     const fresh = visible('.guided-form')
@@ -163,7 +170,7 @@ export async function prepareReview() {
     if (field instanceof HTMLSelectElement) {
       const option = [...field.options].find((candidate) => candidate.value && !candidate.disabled)
       if (option) option.selected = true
-    } else if (values[field.name] !== undefined) field.value = values[field.name]
+    } else if (values[field.name] !== undefined) setFixtureValue(field, values[field.name])
     field.dispatchEvent(new Event('input', { bubbles: true }))
     field.dispatchEvent(new Event('change', { bubbles: true }))
   }

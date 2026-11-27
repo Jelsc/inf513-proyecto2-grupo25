@@ -1,30 +1,17 @@
 import { useEffect, useState } from 'react'
-import { InstitutionalBrand } from './InstitutionalContext'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import { Pagination } from './Pagination'
 import { RepositoryFooter } from './RepositoryFooter'
-import { getDemoNewsCover, getDemoProductCover } from './demo-covers'
-import { PublicNavigation } from './RepositoryNavigation'
+import { getDemoProductCover } from './demo-covers'
+import { PortalHeader } from './PortalHeader'
 import { formatTimestampDate } from './repository-dates'
-
-export type NewsPhoto = { id: string; alt_text: string | null }
-
-export type NewsItem = {
-  id: number
-  title: string
-  slug: string
-  summary: string
-  body: string
-  status: 'draft' | 'published'
-  published_at: string | null
-  updated_at: string
-  photos?: NewsPhoto[]
-}
+import { publicNewsPhotoUrl } from './news'
+import type { NewsItem, NewsPhoto } from './news'
 
 type PortalData = {
   presentation: { title: string; description: string }
-  news: Omit<NewsItem, 'body'>[]
+  news: (Pick<NewsItem, 'id' | 'slug' | 'title' | 'summary' | 'published_at'> & { cover_photo: NewsPhoto | null })[]
 }
 
 type Product = {
@@ -61,13 +48,19 @@ export function PublicPortal({ onLogin, searchOnly = false }: { onLogin: () => v
   const [pageRequest, setPageRequest] = useState({ page: 1 })
   const [results, setResults] = useState<SearchPage | null>(null)
   const [newsSearch, setNewsSearch] = useState('')
+  const [appliedNewsSearch, setAppliedNewsSearch] = useState('')
+  const [newsSearching, setNewsSearching] = useState(false)
+  const [newsError, setNewsError] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [searchLoading, setSearchLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!searchOnly && window.location.hash === '#repository-about') document.getElementById('repository-about')?.scrollIntoView()
+    const anchor = window.location.hash
+    if (!searchOnly && (anchor === '#repository-about' || anchor === '#news-heading')) {
+      document.getElementById(anchor.slice(1))?.scrollIntoView()
+    }
   }, [searchOnly])
 
   useEffect(() => {
@@ -101,21 +94,24 @@ export function PublicPortal({ onLogin, searchOnly = false }: { onLogin: () => v
 
   async function searchNews(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const term = newsSearch.trim()
+    setNewsSearching(true)
+    setNewsError('')
     try {
-      const suffix = newsSearch.trim() ? `?search=${encodeURIComponent(newsSearch.trim())}` : ''
+      const suffix = term ? `?search=${encodeURIComponent(term)}` : ''
       setPortal((await api<{ data: PortalData }>(`/api/portal/home${suffix}`)).data)
-      setError('')
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudieron buscar las noticias.') }
+      setAppliedNewsSearch(term)
+    } catch (reason) {
+      setNewsError(reason instanceof Error ? reason.message : 'No se pudieron buscar las noticias.')
+    } finally {
+      setNewsSearching(false)
+    }
   }
 
   function clearSearch() { setSearchLoading(true); setSearch({ ...emptySearch }); setApplied({ ...emptySearch }); setPageRequest({ page: 1 }) }
 
   return <main className={`portal-shell${searchOnly ? ' portal-shell--search' : ''}`}>
-    <div className="institution-band"><span>Universidad Autónoma Gabriel René Moreno</span><span>Facultad de Ciencias Económicas y Empresariales</span></div>
-    <header className="portal-header">
-      <InstitutionalBrand />
-      <PublicNavigation searchOnly={searchOnly} onLogin={onLogin} />
-    </header>
+    <PortalHeader page={searchOnly ? 'search' : 'home'} onLogin={onLogin} />
     <section className="portal-intro" aria-labelledby="portal-title">
       <div className="portal-intro-copy"><p className="eyebrow">{searchOnly ? 'Catálogo público' : 'Conocimiento abierto · memoria académica'}</p><h1 id="portal-title">{searchOnly ? 'Explore el conocimiento' : <>Investigación que <em>transforma</em> nuestro entorno.</>}</h1><p>{searchOnly ? 'Consulte publicaciones aprobadas para acceso público y refine los resultados por clasificación académica.' : 'Descubra, consulte y preserve la producción académica de la Carrera de Administración de Empresas.'}</p></div>
       <form className="portal-search" role="search" onSubmit={submitSearch}>
@@ -144,8 +140,22 @@ export function PublicPortal({ onLogin, searchOnly = false }: { onLogin: () => v
     </section>
     {!searchOnly && <section className="portal-news" aria-labelledby="news-heading">
       <div className="portal-section-heading"><div><h2 id="news-heading">Noticias</h2><p className="muted">Novedades institucionales de la carrera.</p></div></div>
-      <form className="news-search" role="search" onSubmit={(event) => void searchNews(event)}><label htmlFor="news-search">Buscar noticias</label><div className="portal-search-control"><input id="news-search" type="search" value={newsSearch} onChange={(event) => setNewsSearch(event.target.value)} placeholder="Palabras del título o contenido" /><button className="secondary-button" type="submit">Buscar noticias</button></div></form>
-       {loading ? <p className="portal-state" role="status" aria-busy="true">Cargando noticias…</p> : portal?.news.length ? <div className="news-list">{portal.news.map((item) => { const cover = getDemoNewsCover(item.slug); return <article className="news-item" key={item.id}>{cover && <img className="demo-cover demo-cover--news" src={cover.src} alt={cover.alt} />}<p className="news-date">{formatDate(item.published_at)}</p><h3><a href={`/news/${encodeURIComponent(item.slug)}`}>{item.title}</a></h3><p>{item.summary}</p><a className="news-read-link" href={`/news/${encodeURIComponent(item.slug)}`}>Leer noticia</a></article> })}</div> : <p className="portal-state" role="status">Todavía no hay noticias publicadas.</p>}
+      <form className="news-search" role="search" onSubmit={(event) => void searchNews(event)}><label htmlFor="news-search">Buscar noticias</label><div className="portal-search-control"><input id="news-search" type="search" maxLength={120} value={newsSearch} onChange={(event) => setNewsSearch(event.target.value)} placeholder="Palabras del título o contenido" /><button className="secondary-button" type="submit" disabled={loading || newsSearching}>{newsSearching ? 'Buscando…' : 'Buscar noticias'}</button></div></form>
+      {newsError && <p className="alert" role="alert">{newsError}</p>}
+      {loading ? <p className="portal-state" role="status" aria-busy="true">Cargando noticias…</p> : portal?.news.length ? <div className="news-list">
+        {portal.news.map((item) => {
+          const href = `/news/${encodeURIComponent(item.slug)}`
+          return <article className={`news-item${item.cover_photo ? ' news-item--covered' : ''}`} key={item.id}>
+            {item.cover_photo && <img className="news-item-cover" src={publicNewsPhotoUrl(item.slug, item.cover_photo.id)} alt={item.cover_photo.alt_text ?? ''} loading="lazy" />}
+            <div className="news-item-copy">
+              {item.published_at && <time className="news-date" dateTime={item.published_at}>{formatDate(item.published_at)}</time>}
+              <h3><a href={href}>{item.title}</a></h3>
+              <p>{item.summary}</p>
+              <a className="news-read-link" href={href}>Leer noticia</a>
+            </div>
+          </article>
+        })}
+      </div> : <p className="portal-state" role="status">{appliedNewsSearch ? 'No hay noticias que coincidan con la búsqueda.' : 'Todavía no hay noticias publicadas.'}</p>}
     </section>}
     {!searchOnly && <section className="portal-about" id="repository-about" aria-labelledby="repository-about-heading"><h2 id="repository-about-heading">{portal?.presentation.title || 'Acerca del repositorio'}</h2><p>{portal?.presentation.description || 'Repositorio Digital de Investigación y Extensión de la Carrera de Administración de Empresas.'}</p><a className="campaign-back" href="/campana">Campaña de digitalización</a></section>}
     <RepositoryFooter page="portal" detail="institutional" />

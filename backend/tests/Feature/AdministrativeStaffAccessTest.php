@@ -119,15 +119,13 @@ class AdministrativeStaffAccessTest extends TestCase
         $this->getJson("/api/admin/backups/$backup/history")->assertOk();
 
         $menu = $this->actingAs($staff)->getJson('/api/navigation-menu')->assertOk();
-        $this->assertEqualsCanonicalizing(['portal', 'news-admin', 'users', 'reports', 'audit'], array_column($menu->json('data'), 'route_key'));
+        $this->assertEqualsCanonicalizing(['portal', 'news-admin', 'catalog', 'research-extension', 'users', 'reports', 'audit'], array_column($menu->json('data'), 'route_key'));
         $this->getJson('/api/institutional-settings')->assertOk();
         foreach ([
             ['GET', '/api/admin/navigation'], ['PATCH', "/api/admin/navigation/{$navigation->id}"],
             ['GET', '/api/admin/institutional-settings'], ['PATCH', '/api/admin/institutional-settings'],
             ['POST', '/api/admin/reauthenticate'], ['GET', '/api/admin/backups'], ['POST', '/api/admin/backups'],
             ['GET', "/api/admin/backups/$backup/history"], ['GET', "/api/admin/backups/$backup/download"], ['POST', "/api/admin/backups/$backup/restore"],
-            ['GET', '/api/admin/catalog/taxonomies/product-types'],
-            ['POST', '/api/admin/catalog/taxonomies/product-types'], ['GET', '/api/admin/extension/types'],
             ['GET', '/api/admin/login-events'], ['GET', '/api/admin/reports/products.csv'],
             ['GET', '/api/catalog/products'], ['GET', '/api/catalog/taxonomies'], ['POST', '/api/catalog/products'],
             ['PUT', "/api/catalog/products/{$product->id}"], ['GET', "/api/catalog/products/{$product->id}/publication"],
@@ -148,6 +146,44 @@ class AdministrativeStaffAccessTest extends TestCase
         $menuPreference->update(['is_visible' => false]);
         $this->getJson('/api/navigation-menu')->assertJsonMissing(['route_key' => 'reports']);
         $this->getJson('/api/admin/reports')->assertOk();
+    }
+
+    public function test_only_active_administrative_roles_can_manage_taxonomies_and_extension_types(): void
+    {
+        $routes = [
+            '/api/admin/catalog/taxonomies/product-types' => ['group' => 'academic'],
+            '/api/admin/catalog/taxonomies/research-lines' => [],
+            '/api/admin/catalog/taxonomies/subject-areas' => [],
+            '/api/admin/extension/types' => [],
+        ];
+        foreach (array_keys($routes) as $path) {
+            $this->getJson($path)->assertUnauthorized();
+        }
+        foreach (['student', 'teacher'] as $role) {
+            $this->actingAs($this->user($role));
+            $this->getJson('/api/catalog/taxonomies')->assertOk();
+            $this->getJson('/api/extension/types')->assertOk();
+            foreach (array_keys($routes) as $path) {
+                $this->getJson($path)->assertForbidden();
+                $this->postJson($path, ['name' => 'Not allowed'])->assertForbidden();
+                $this->patchJson("$path/1", ['name' => 'Not allowed'])->assertForbidden();
+            }
+        }
+        $staff = $this->user(User::STAFF_ROLE);
+        $master = $this->user('administrator');
+        foreach ($routes as $path => $attributes) {
+            $this->actingAs($staff)->getJson($path)->assertOk();
+            $id = $this->postJson($path, ['name' => 'New taxonomy'] + $attributes)->assertCreated()->json('data.id');
+            $this->putJson("$path/$id", ['name' => 'Renamed taxonomy'] + $attributes)->assertOk()->assertJsonPath('data.name', 'Renamed taxonomy');
+            $this->patchJson("$path/$id", ['is_active' => false])->assertOk()->assertJsonPath('data.is_active', false);
+            $this->deleteJson("$path/$id")->assertMethodNotAllowed();
+            $this->actingAs($master)->getJson($path)->assertOk()->assertJsonFragment(['id' => $id, 'name' => 'Renamed taxonomy', 'is_active' => false]);
+        }
+        $staff->update(['is_active' => false]);
+        foreach (array_keys($routes) as $path) {
+            $this->actingAs($staff)->getJson($path)->assertUnauthorized();
+            $this->postJson($path)->assertUnauthorized();
+        }
     }
 
     public function test_operations_reads_are_denied_to_visitors_members_and_inactive_staff(): void
@@ -252,8 +288,44 @@ class AdministrativeStaffAccessTest extends TestCase
             ->assertDontSee('192.0.2.88')->assertDontSee('backup.restore');
         $this->getJson("/api/admin/action-audits?actor_id={$master->id}")->assertOk()->assertJsonPath('data.total', 0);
         $this->postJson('/api/admin/action-audits')->assertMethodNotAllowed();
-        $this->actingAs($master)->getJson('/api/admin/login-events')->assertOk()->assertJsonPath('data.data.0.source_ip', '192.0.2.88');
+        $this->actingAs($master)->getJson('/api/admin/login-events')->assertOk()
+            ->assertJsonPath('data.data.0.source_ip', '192.0.2.88')
+            ->assertJsonPath('data.data.0.user_id', $master->id)
+            ->assertJsonPath('data.data.0.user_current_name', $master->name);
         $this->getJson('/api/admin/action-audits?action=backup.restore')->assertOk()->assertJsonPath('data.total', 1);
+    }
+
+    public function test_audit_labels_follow_current_visibility_and_keep_missing_references_readable(): void
+    {
+        $master = $this->user('administrator');
+        $staff = $this->user(User::STAFF_ROLE);
+        $teacher = $this->user('teacher');
+        $product = $this->product($teacher);
+        $audit = app(ActionAuditService::class);
+        $directoryAction = 'PATCH api/admin/users/{user}';
+        $reviewAction = 'POST api/admin/catalog/products/{product}/approve';
+        $audit->record($directoryAction, 'users', $teacher->id, actor: $staff->id);
+        $audit->record($directoryAction, 'users', $master->id, actor: $staff->id);
+        $audit->record($directoryAction, 'users', 999999, actor: $staff->id);
+        $audit->record($reviewAction, 'academic_products', $product->id, actor: $master->id);
+        $teacher->update(['name' => 'Current teacher name']);
+
+        $this->actingAs($staff)->getJson('/api/admin/action-audits?per_page=2&page=1')
+            ->assertOk()->assertJsonPath('data.total', 4)
+            ->assertJsonPath('data.data.0.target_id', (string) $product->id)
+            ->assertJsonPath('data.data.0.target_current_label', null)
+            ->assertJsonPath('data.data.0.actor_current_name', null)
+            ->assertJsonPath('data.data.1.target_current_label', null)
+            ->assertDontSee($product->title)->assertDontSee($master->name);
+        $this->getJson('/api/admin/action-audits?per_page=2&page=2')
+            ->assertOk()->assertJsonPath('data.data.0.target_current_label', null)
+            ->assertJsonPath('data.data.1.target_current_label', 'Current teacher name')
+            ->assertJsonPath('data.data.1.actor_id', $staff->id)
+            ->assertJsonPath('data.data.1.actor_current_name', $staff->name)
+            ->assertJsonMissingPath('data.data.1.before')->assertDontSee($master->name)->assertDontSee($teacher->email);
+        $this->actingAs($master)->getJson('/api/admin/action-audits')
+            ->assertOk()->assertJsonPath('data.data.0.target_current_label', $product->title)
+            ->assertJsonPath('data.data.0.actor_current_name', $master->name);
     }
 
     private function user(string $role): User

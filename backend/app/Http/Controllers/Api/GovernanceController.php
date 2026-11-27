@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\NavigationItem;
+use App\Models\User;
 use App\Services\InstitutionalSettingsService;
 use App\Services\NavigationMenuService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -26,12 +28,26 @@ class GovernanceController extends Controller
         'PATCH api/admin/users/{user}',
     ];
 
+    private const AUDIT_LABEL_COLUMNS = [
+        'users' => 'name',
+        'academic_products' => 'title',
+        'research_projects' => 'title',
+        'extension_records' => 'title',
+        'news' => 'title',
+        'product_types' => 'name',
+        'research_lines' => 'name',
+        'subject_areas' => 'name',
+        'extension_types' => 'name',
+        'navigation_items' => 'label',
+    ];
+
     public function audits(Request $request)
     {
         $data = $request->validate(['actor_id' => ['sometimes', 'integer', 'min:1'], 'action' => ['sometimes', 'string', 'max:160'], 'outcome' => ['sometimes', 'in:success,failed'], 'from' => ['sometimes', 'date_format:Y-m-d'], 'to' => ['sometimes', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])], 'page' => ['sometimes', 'integer', 'min:1', 'max:100000'], 'per_page' => ['sometimes', 'integer', 'between:1,50']]);
         $query = DB::table('action_audits');
         $actor = $request->user();
-        if ($actor->isAdministrativeStaff()) {
+        $scoped = $actor->isAdministrativeStaff();
+        if ($scoped) {
             $query->select(['id', 'actor_id', 'action', 'target_type', 'target_id', 'outcome', 'created_at'])
                 ->where(function ($query) use ($actor): void {
                     $query->whereIn('action', self::REVIEW_AUDIT_ACTIONS)
@@ -55,16 +71,50 @@ class GovernanceController extends Controller
         }
 
         $page = $query->orderByDesc('id')->paginate($data['per_page'] ?? 25);
-        $page->through(function (object $entry) use ($actor): object {
-            $entry->created_at = Carbon::parse($entry->created_at, 'UTC')->toISOString();
-            if ($actor->isAdministrativeStaff()) {
+        $entries = $page->getCollection();
+        $actorNames = $scoped
+            ? collect([$actor->id => $actor->name])
+            : DB::table('users')->whereIn('id', $entries->pluck('actor_id')->filter()->unique())->pluck('name', 'id');
+        $targetLabels = $this->auditTargetLabels($entries, $scoped);
+        $page->through(function (object $entry) use ($actor, $scoped, $actorNames, $targetLabels): object {
+            $entry->created_at = $entry->created_at === null ? null : Carbon::parse($entry->created_at, 'UTC')->toISOString();
+            if ($scoped) {
                 $entry->actor_id = (int) $entry->actor_id === $actor->id ? $actor->id : null;
             }
+            $entry->actor_current_name = $actorNames->get($entry->actor_id);
+            $entry->target_current_label = $entry->outcome === 'success'
+                ? ($targetLabels[$entry->target_type] ?? collect())->get($entry->target_id)
+                : null;
 
             return $entry;
         });
 
         return response()->json(['data' => $page, 'retention_days' => config('governance.audit_retention_days')]);
+    }
+
+    private function auditTargetLabels(Collection $entries, bool $scoped): array
+    {
+        $labels = [];
+        $columns = $scoped ? ['users' => 'name'] : self::AUDIT_LABEL_COLUMNS;
+        $groups = $entries->where('outcome', 'success')->groupBy('target_type');
+        foreach ($columns as $table => $column) {
+            $ids = $groups->get($table, collect())->pluck('target_id')
+                ->filter(fn ($id): bool => filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false)
+                ->unique();
+            if ($ids->isEmpty()) {
+                continue;
+            }
+
+            $query = DB::table($table)->whereIn('id', $ids);
+            if ($scoped) {
+                // The page already limits account actions to this actor. Only the
+                // accounts still visible in the staff directory can supply labels.
+                $query->whereIn('role', User::MEMBER_ROLES);
+            }
+            $labels[$table] = $query->pluck($column, 'id');
+        }
+
+        return $labels;
     }
 
     public function menu()

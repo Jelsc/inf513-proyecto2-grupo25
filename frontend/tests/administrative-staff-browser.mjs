@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 
-const server = spawn('npm', ['run', 'preview', '--', '--host', '127.0.0.1'], { stdio: 'ignore' })
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore' })
 const origin = 'http://127.0.0.1:4173'
+const screenshots = process.env.SCREENSHOT_DIR
 let browser
 try {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -22,6 +24,8 @@ try {
   let queue = [queueItem]
   let current = staff
   let menuAvailable = true
+  let auditAvailable = false
+  let extensionTypeActive = true
   // Include every privileged destination to prove UI authorization is independent of configuration.
   const menu = ['users', 'reports', 'audit', 'catalog', 'news-admin', 'research-extension', 'settings', 'backups']
     .map((route_key, index) => ({ route_key, sort_order: index, label: ['Cuentas de usuario', 'Informes', 'Bitácora', 'Catálogo académico', 'Noticias', 'Investigación y extensión', 'Configuración', 'Respaldos'][index] }))
@@ -45,7 +49,24 @@ try {
       queue = []
       return route.fulfill({ json: { data: { id: 14, status: 'approved' } } })
     }
-    if (path === '/api/admin/action-audits') return route.fulfill({ json: { data: { data: [], last_page: 1 }, retention_days: 365 } })
+    if (path === '/api/admin/action-audits') {
+      if (!auditAvailable) {
+        auditAvailable = true
+        return route.fulfill({ status: 503 })
+      }
+      return route.fulfill({ json: { data: { data: [
+        { id: 8, action: 'POST api/admin/catalog/products/{product}/approve', actor_id: null, target_id: '10', target_type: 'academic_products', outcome: 'success', created_at: null },
+        { id: 7, action: 'PATCH api/admin/users/{user}', actor_id: staff.id, actor_current_name: staff.name, target_id: '3', target_current_label: teacher.name, target_type: 'users', outcome: 'success', created_at: '2026-11-25T12:00:00Z' },
+      ], last_page: 1 }, retention_days: 365 } })
+    }
+    if (path === '/api/admin/catalog/taxonomies/product-types') return route.fulfill({ json: { data: [{ id: 1, name: 'Artículo académico', group: 'academic', is_active: true }] } })
+    if (path === '/api/admin/catalog/taxonomies/research-lines') return route.fulfill({ json: { data: [{ id: 2, name: 'Transformación digital', is_active: true }] } })
+    if (path === '/api/admin/catalog/taxonomies/subject-areas') return route.fulfill({ json: { data: [{ id: 3, name: 'Finanzas y contabilidad', is_active: true }] } })
+    if (path === '/api/admin/extension/types/4' && method === 'PATCH') {
+      extensionTypeActive = request.postDataJSON().is_active
+      return route.fulfill({ json: { data: { id: 4, name: 'Consultoría', is_active: extensionTypeActive } } })
+    }
+    if (path === '/api/admin/extension/types') return route.fulfill({ json: { data: [{ id: 4, name: 'Consultoría', is_active: extensionTypeActive }] } })
     if (path === '/api/institutional-settings') return route.fulfill({ json: { data: { version: 1, values: {} } } })
     if (path === '/api/metrics/page-visits') return route.fulfill({ json: { count: 0 } })
     return route.fulfill({ status: 403, json: { message: 'No autorizado.' } })
@@ -56,9 +77,20 @@ try {
   await page.goto(origin)
   await dashboard.waitFor()
   await nav.getByRole('button', { name: 'Informes', exact: true }).waitFor()
-  assert.equal(await nav.getByRole('button').count(), 7)
-  await nav.getByRole('button', { name: 'Campaña de digitalización' }).waitFor()
-  assert.equal(await page.getByRole('button', { name: /Configuración|Respaldos|Catálogo|Investigación y extensión/ }).count(), 0)
+  assert.equal(await nav.getByRole('button').count(), 8)
+  assert.equal(await page.getByRole('button', { name: /Configuración|Respaldos|Campaña de digitalización/ }).count(), 0)
+  await nav.getByRole('button', { name: 'Catálogo académico' }).click()
+  await page.getByText('Transformación digital', { exact: true }).waitFor()
+  await page.getByText('Finanzas y contabilidad', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Productos registrados' }).count(), 0)
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'p2-staff-catalog.png'), fullPage: true })
+  await nav.getByRole('button', { name: 'Investigación y extensión' }).click()
+  await page.getByRole('heading', { name: 'Tipos de extensión y vinculación' }).waitFor()
+  await page.getByText('Consultoría', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Deshabilitar', exact: true }).click()
+  await page.getByText('Deshabilitado', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: /Crear o continuar actividad|Crear o continuar proyecto/ }).count(), 0)
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'p2-staff-extension.png'), fullPage: true })
   const newsResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/news' && response.ok())
   await nav.getByRole('button', { name: 'Noticias', exact: true }).click()
   await page.getByRole('heading', { name: 'Noticias', exact: true }).waitFor()
@@ -69,7 +101,19 @@ try {
   assert.equal(await page.getByText(/Dirección IP|Bitácora de inicios|Exportar CSV/).count(), 0)
   await nav.getByRole('button', { name: 'Bitácora' }).click()
   await page.getByRole('heading', { name: 'Bitácora de acciones' }).waitFor()
+  await page.getByRole('button', { name: 'Reintentar bitácora' }).click()
+  await page.getByText('Fecha no disponible').waitFor()
+  await page.getByText('Identidad reservada').waitFor()
+  await page.getByText(/Cuenta institucional n.º 3 · Nombre o título actual: Docente de prueba/).waitFor()
+  assert.equal(await page.getByText(master.name).count(), 0)
   assert.equal(await page.getByLabel('Código de acción (opcional)').count(), 0)
+  await page.reload()
+  await page.getByText('Identidad reservada').waitFor()
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'p2-staff-audit.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Audit should fit the mobile viewport')
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'p2-staff-audit-mobile.png'), fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 1000 })
 
   await nav.getByRole('button', { name: 'Cuentas de usuario' }).click()
   const teacherRow = page.getByRole('row', { name: /Docente de prueba/ })
@@ -89,13 +133,13 @@ try {
   await page.getByRole('link', { name: 'Descargar documento' }).click()
   assert.equal((await download).suggestedFilename(), 'version-revisada.pdf')
   assert.equal(await page.getByRole('button', { name: /Publicar|Retirar|Adjuntar|Enviar a revisión/ }).count(), 0)
-  await page.screenshot({ path: '/tmp/p2-role-review-desktop.png', fullPage: true })
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'p2-role-review-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Review evidence should fit the mobile viewport')
   await page.getByRole('button', { name: 'Apariencia', exact: true }).click()
   await page.getByText('Noche', { exact: true }).click()
   await page.getByRole('button', { name: 'Cerrar preferencias de apariencia' }).click()
-  await page.screenshot({ path: '/tmp/p2-role-review-mobile.png', fullPage: true })
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'p2-role-review-mobile.png'), fullPage: true })
   await page.getByRole('button', { name: 'Abrir menú de trabajo' }).click()
   const drawer = page.getByRole('dialog', { name: 'Menú de trabajo' })
   await drawer.getByRole('button', { name: 'Revisión editorial' }).waitFor()
@@ -106,15 +150,17 @@ try {
   await page.getByText('El envío quedó aprobado y pendiente de publicación.').waitFor()
 
   await page.setViewportSize({ width: 1440, height: 1000 })
-  for (const path of ['/research/projects/17', '/extension/records/17', '/admin/backups', '/admin/settings', '/admin/catalog']) {
+  for (const path of ['/research/projects/17', '/extension/records/17', '/admin/backups', '/admin/settings', '/admin/catalog', '/admin/donation-campaign']) {
     await page.goto(`${origin}${path}`)
     await dashboard.waitFor()
   }
   menuAvailable = false
   await page.reload()
   await dashboard.waitFor()
-  assert.equal(await nav.getByRole('button').count(), 3)
-  const staffAllowed = /^\/api\/(?:user|navigation-menu|institutional-settings|metrics\/page-visits|admin\/(?:news|reports|users|action-audits|catalog\/(?:review-queue|products\/10\/(?:review-evidence(?:\/17\/download)?|releases\/14\/review\/approve))))$/
+  assert.equal(await nav.getByRole('button').count(), 2)
+  await page.goto(`${origin}/admin/audit`)
+  await page.getByText('Identidad reservada').waitFor()
+  const staffAllowed = /^\/api\/(?:user|navigation-menu|institutional-settings|metrics\/page-visits|admin\/(?:news|reports|users|action-audits|extension\/types(?:\/4)?|catalog\/(?:taxonomies\/(?:product-types|research-lines|subject-areas)|review-queue|products\/10\/(?:review-evidence(?:\/17\/download)?|releases\/14\/review\/approve))))$/
   assert.deepEqual(calls.filter(({ path, role }) => role === 'administrative_staff' && !staffAllowed.test(path)), [], 'Staff must not call privileged APIs')
 
   current = master
@@ -122,6 +168,7 @@ try {
   await page.goto(origin)
   await nav.getByRole('button', { name: 'Configuración', exact: true }).waitFor()
   await nav.getByRole('button', { name: 'Respaldos', exact: true }).waitFor()
+  await nav.getByRole('button', { name: 'Campaña de digitalización', exact: true }).waitFor()
   await nav.getByRole('button', { name: 'Cuentas de usuario' }).click()
   const masterRow = page.getByRole('row', { name: /Titular del sistema/ })
   await masterRow.getByText('Superadministrador').waitFor()
@@ -129,7 +176,7 @@ try {
   await page.getByRole('button', { name: 'Crear o continuar cuenta' }).click()
   assert.deepEqual(await page.getByLabel('Perfil', { exact: true }).locator('option').evaluateAll((options) => options.map((option) => option.value)), ['student', 'teacher', 'administrative_staff'])
   assert.deepEqual(errors, [])
-  console.log('PASS: staff routes, news, navigation fallback, accounts, aggregate reports, audit, scoped candidate evidence and approval; master account controls; desktop and mobile.')
+  console.log('PASS: staff classification-only workspaces, campaign denial, news, accounts, aggregate reports, audit retry and reload, editorial evidence and approval; master navigation and accounts; desktop and mobile.')
 } finally {
   await browser?.close()
   server.kill()

@@ -50,7 +50,12 @@ window.fetch = async (input, options = {}) => {
       const activity = { ...body, id: 501, owner_id: 999, type: taxonomy, participants: body.participants.map((name: string, position: number) => ({ name, id: position + 1, position })), status: 'draft' }
       activities.splice(0, activities.length, activity); return response({ data: activity })
     }
-    if (path.startsWith('/api/admin/news')) { const item = { ...body, id: 501, status: 'draft' }; news.splice(0, news.length, item); return response({ data: item }) }
+    if (path.startsWith('/api/admin/news')) {
+      const text = body.composition?.blocks.filter((block: { type: string }) => block.type === 'text').map((block: { text: string }) => block.text).join('\n\n')
+      const item = { ...news[0], ...body, body: text ?? body.body, id: 501, status: 'draft' }
+      news.splice(0, news.length, item)
+      return response({ data: item }, method === 'POST' ? 201 : 200)
+    }
     if (path.startsWith('/api/admin/users')) { const account = { id: 501, name: body.name, email: body.email, role: body.role, is_active: true }; accounts.splice(0, accounts.length, account); return response({ data: account }) }
     return response({ data: { id: 501, ...body }, message: 'Fixture saved' })
   }
@@ -90,4 +95,5 @@ window.fetch = async (input, options = {}) => {
 }
 
 const content = flow === 'product' ? <ProductCatalog identity={identity} /> : flow === 'news' ? <NewsAdministration /> : <ResearchExtensionModules identity={identity} />
-createRoot(document.getElementById('root')!).render(<InstitutionalProvider><p role="note">ISOLATED FIXTURE · Synthetic {role} · All network requests intercepted · No database writes</p>{['users', 'dashboard', 'account-layout'].includes(flow) ? <App /> : <SignedInShell identity={identity} subtitle="Prueba aislada" page="fixture" onLogout={() => undefined} navigation={<a href={location.href}>Prueba de creación</a>}>{content}</SignedInShell>}<AppearancePreferences /></InstitutionalProvider>)
+const logout = { run: () => undefined, pending: false, failed: false }
+createRoot(document.getElementById('root')!).render(<InstitutionalProvider><p role="note">ISOLATED FIXTURE · Synthetic {role} · All network requests intercepted · No database writes</p>{['users', 'dashboard', 'account-layout'].includes(flow) ? <App /> : <SignedInShell identity={identity} subtitle="Prueba aislada" page="fixture" logout={logout} navigation={<a href={location.href}>Prueba de creación</a>}>{content}</SignedInShell>}<AppearancePreferences /></InstitutionalProvider>)

@@ -3,10 +3,11 @@ import type { FormEvent } from 'react'
 import { api } from './api'
 import { Pagination } from './Pagination'
 import { formatTimestamp } from './repository-dates'
+import { formatAccountReference } from './admin-references'
 
 type Backup = { id: string; status: string; driver: string; size_bytes: number | null; created_at: string; failure_code: string | null }
 type Result = { target: string; files_verified: number; isolated: boolean; accounts_disabled: boolean; rows: Record<string, number>; operation_id: string }
-type Event = { id: number; operation: string; outcome: string; created_at: string; verification: string | null }
+type Event = { id: number; actor_id: number; actor_current_name?: string | null; operation: string; outcome: string; created_at: string; verification: string | null }
 type Stage = 1 | 2 | 3
 type BackupPage<T> = { data: { data: T[]; current_page: number; last_page: number }; recovery_enabled?: boolean }
 
@@ -43,7 +44,7 @@ function BackupHistory({ id }: { id: string }) {
     {loading && <p role="status">Cargando historial de la copia…</p>}
     {error && <p className="alert" role="alert">{error} <button type="button" className="text-button" onClick={retry}>Reintentar historial</button></p>}
     {result && (result.data.data.length === 0 ? <p>No hay eventos registrados para esta copia.</p> : result.data.data.map((event) => (
-      <p key={event.id}>{({ create: 'Creación', restore: 'Recuperación', download: 'Descarga' } as Record<string, string>)[event.operation] ?? event.operation} · {event.outcome === 'success' ? 'Correcta' : 'Fallida'} · <time dateTime={event.created_at}>{formatTimestamp(event.created_at)}</time></p>
+      <p key={event.id}>{({ create: 'Creación', restore: 'Recuperación', download: 'Descarga' } as Record<string, string>)[event.operation] ?? event.operation} · {event.outcome === 'success' ? 'Correcta' : 'Fallida'} · <time dateTime={event.created_at}>{formatTimestamp(event.created_at)}</time> · {formatAccountReference(event.actor_id, event.actor_current_name)}</p>
     )))}
     {pagination && pagination.lastPage > 1 && <Pagination className="audit-pagination" label="Páginas del historial de la copia" {...pagination} busy={loading} onPageChange={load} />}
   </section>

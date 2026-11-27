@@ -62,9 +62,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-users', fn (User $user): bool => $user->canReviewSubmissions());
         Gate::define('review-submissions', fn (User $user): bool => $user->canReviewSubmissions());
         Gate::define('read-operations', fn (User $user): bool => $user->canReviewSubmissions());
-        Gate::define('manage-donation-campaign', fn (User $user): bool => $user->canReviewSubmissions());
+        Gate::define('manage-donation-campaign', fn (User $user): bool => $user->is_active && $user->isAdministrator());
         Gate::define('use-author-workspace', fn (User $user): bool => $user->canUseAuthorWorkspace());
         Gate::define('manage-news', fn (User $user): bool => $user->is_active && ($user->isAdministrator() || $user->isAdministrativeStaff()));
         Gate::define('manage-catalog', fn (User $user): bool => $user->is_active && $user->isAdministrator());
+        Gate::define('manage-classifications', fn (User $user): bool => $user->is_active && ($user->isAdministrator() || $user->isAdministrativeStaff()));
     }
 }

@@ -45,6 +45,10 @@ class ResearchExtensionModulesTest extends TestCase
         $this->putJson('/api/research/projects/'.$project->json('data.id'), $this->researchPayload())
             ->assertForbidden();
 
+        $staff = User::factory()->create(['role' => User::STAFF_ROLE]);
+        $this->actingAs($staff)->getJson('/api/research/projects/'.$project->json('data.id'))->assertForbidden();
+        $this->patchJson('/api/research/projects/'.$project->json('data.id'), ['title' => 'Hidden'])->assertForbidden();
+
         $admin = User::factory()->create(['role' => 'administrator']);
         $this->actingAs($admin)->patchJson('/api/research/projects/'.$project->json('data.id'), [
             'title' => 'Estudio actualizado',
@@ -75,12 +79,15 @@ class ResearchExtensionModulesTest extends TestCase
             'title' => 'Edición ajena',
         ])->assertForbidden();
         $this->getJson('/api/extension/records/'.$record->json('data.id'))->assertForbidden();
+        $staff = User::factory()->create(['role' => User::STAFF_ROLE]);
+        $this->actingAs($staff)->getJson('/api/extension/records/'.$record->json('data.id'))->assertForbidden();
+        $this->patchJson('/api/extension/records/'.$record->json('data.id'), ['title' => 'Hidden'])->assertForbidden();
         $this->actingAs($teacher)->putJson('/api/extension/records/'.$record->json('data.id'), [
             'title' => 'Actividad actualizada',
         ])->assertOk()->assertJsonPath('data.title', 'Actividad actualizada');
     }
 
-    public function test_extension_types_are_administrator_managed_and_disabled_instead_of_deleted(): void
+    public function test_extension_types_cannot_be_deleted_and_disabling_preserves_linked_records(): void
     {
         $teacher = User::factory()->create(['role' => 'teacher']);
         $this->actingAs($teacher)->postJson('/api/admin/extension/types', ['name' => 'Programa piloto'])->assertForbidden();

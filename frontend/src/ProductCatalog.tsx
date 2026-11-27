@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import { Pagination } from './Pagination'
-import type { CatalogIdentity, CatalogProduct } from './catalog-types'
+import type { CatalogIdentity, CatalogProduct, StaffIdentity } from './catalog-types'
 import { ProductEditorialPanel, ProductReviewQueue } from './ProductEditorial'
 import { GuidedForm } from './GuidedForm'
 import { ProductCreationStages } from './ProductCreationStages'
@@ -38,8 +38,9 @@ const statusLabel: Record<CatalogProduct['status'], string> = {
   withdrawn: 'Retirado',
 }
 
-export function ProductCatalog({ identity, reviewOnly = false, initialCreate = false }: { identity: CatalogIdentity; reviewOnly?: boolean; initialCreate?: boolean }) {
+export function ProductCatalog({ identity, reviewOnly = false, initialCreate = false }: { identity: CatalogIdentity | StaffIdentity; reviewOnly?: boolean; initialCreate?: boolean }) {
   const administrator = identity.role === 'administrator'
+  const classificationOnly = identity.role === 'administrative_staff'
   const [products, setProducts] = useState<CatalogProduct[]>([])
   const [taxonomies, setTaxonomies] = useState<TaxonomyLists>(emptyTaxonomies)
   const [meta, setMeta] = useState<CatalogMeta>({ current_page: 1, last_page: 1, per_page: 12, total: 0 })
@@ -71,6 +72,7 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
   }
 
   useEffect(() => {
+    if (classificationOnly) return
     let current = true
     const params = new URLSearchParams({ page: String(pageRequest.page), per_page: '12' })
     if (search) params.set('search', search)
@@ -89,15 +91,15 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
       })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
-  }, [identity.role, pageRequest, refresh, search, typeFilter])
+  }, [classificationOnly, identity.role, pageRequest, refresh, search, typeFilter])
 
   const loadTaxonomies = useCallback(async () => {
-    if (!administrator) return (await api<{ data: TaxonomyLists }>('/api/catalog/taxonomies')).data
+    if (!administrator && !classificationOnly) return (await api<{ data: TaxonomyLists }>('/api/catalog/taxonomies')).data
     const [productTypes, researchLines, subjectAreas] = await Promise.all(
       taxonomyKinds.map(async ({ key }) => (await api<{ data: TaxonomyItem[] }>(`/api/admin/catalog/taxonomies/${key}`)).data),
     )
     return { product_types: productTypes, research_lines: researchLines, subject_areas: subjectAreas }
-  }, [administrator])
+  }, [administrator, classificationOnly])
 
   useEffect(() => {
     let current = true
@@ -205,14 +207,13 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
   const needsSubjectArea = !taxonomyLoading && taxonomies.subject_areas.length === 0
 
   return <section className="catalog-workspace" aria-labelledby="catalog-heading">
-    <div className="page-heading"><div><p className="eyebrow">Producción académica / Catálogo</p><h1 id="catalog-heading">Catálogo académico</h1><p className="muted">Registrá productos y sus datos de clasificación.</p></div><span className="count" aria-live="polite">{meta.total} {meta.total === 1 ? 'registro' : 'registros'}</span></div>
+    <div className="page-heading"><div>{!classificationOnly && <p className="eyebrow">Producción académica / Catálogo</p>}<h1 id="catalog-heading">Catálogo académico</h1><p className="muted">{classificationOnly ? 'Administrá los tipos de producto, las líneas de investigación y las áreas temáticas.' : 'Registrá productos y sus datos de clasificación.'}</p></div>{!classificationOnly && <span className="count" aria-live="polite">{meta.total} {meta.total === 1 ? 'registro' : 'registros'}</span>}</div>
     {error && <p className="alert" role="alert">{error}</p>}
     {notice && <p className="success-message" role="status">{notice}</p>}
     {administrator && !reviewOnly && !creating && <ProductReviewQueue identity={identity} onChanged={() => setRefresh((value) => value + 1)} />}
 
-    {reviewOnly ? <ProductReviewQueue identity={identity} onChanged={() => setRefresh((value) => value + 1)} /> : <>
-
-    <div className="catalog-grid">
+    {reviewOnly && !classificationOnly && <ProductReviewQueue identity={identity} onChanged={() => setRefresh((value) => value + 1)} />}
+    {!reviewOnly && !classificationOnly && <div className="catalog-grid">
       {!creating && <div className="creation-toolbar"><p>Abra un registro para crear o continuar su trabajo.</p><button className="primary-button" type="button" onClick={() => openProduct()}>{savedProduct || editing ? 'Continuar registro' : 'Crear o continuar producto'}</button>{(savedProduct || editing) && <button className="secondary-button" type="button" onClick={() => { setEditing(null); setSavedProduct(null); setFormGeneration((value) => value + 1); setCreating(true) }}>Crear otro producto</button>}</div>}
       <GuidedForm className="product-form" onSubmit={saveProduct} key={`${editing?.id ?? 'new'}-${formGeneration}`} active={creating && !savedProduct} busy={saving || taxonomyLoading} review={false} onCancel={() => setCreating(false)} onReview={setReviewEntries} progressTitles={['Metadatos', 'Autores', 'Documentos', 'Revisar y enviar']} steps={[
         { title: 'Metadatos', fields: ['title', 'product_type_id', 'research_line_id', 'subject_area_id', 'production_year', 'summary', 'keywords'], help: 'Describa y clasifique el producto. Todos los campos obligatorios mantienen las reglas del catálogo.' },
@@ -255,10 +256,10 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
         }
         {products.length > 0 && <Pagination className="catalog-pagination" label="Páginas de productos" page={meta.current_page} lastPage={meta.last_page} busy={loading} onPageChange={(page) => { setLoading(true); setPageRequest({ page }) }} />}
       </section>
-    </div>
+    </div>}
 
-    {administrator && !creating && <section className="taxonomy-panel" aria-labelledby="taxonomy-heading">
-      <div className="taxonomy-heading"><div><p className="eyebrow">Administración</p><h2 id="taxonomy-heading">Clasificaciones</h2><p className="muted">Las clasificaciones usadas se deshabilitan; no se eliminan.</p></div></div>
+    {!reviewOnly && (classificationOnly || (administrator && !creating)) && <section className="taxonomy-panel" aria-labelledby="taxonomy-heading">
+      <div className="taxonomy-heading"><div>{!classificationOnly && <p className="eyebrow">Administración</p>}<h2 id="taxonomy-heading">Clasificaciones</h2><p className="muted">Deshabilitar una clasificación la quita de las opciones nuevas y conserva los registros que ya la usan.</p></div></div>
       <div className="taxonomy-grid">
         <CompactReviewForm className="taxonomy-form" onSubmit={saveTaxonomy} key={`${taxonomyKind}-${editingTaxonomy?.item.id ?? 'new'}`} title="Datos de la clasificación" help="Elija la clasificación y revise el nombre. Deshabilitar conserva los registros que ya la utilizan.">
           <label htmlFor="taxonomy-kind">Clasificación<select id="taxonomy-kind" value={taxonomyKind} onChange={(event) => { setTaxonomyKind(event.target.value as TaxonomyKind); setEditingTaxonomy(null) }}>{taxonomyKinds.map((kind) => <option key={kind.key} value={kind.key}>{kind.label}</option>)}</select></label>
@@ -274,6 +275,5 @@ export function ProductCatalog({ identity, reviewOnly = false, initialCreate = f
         </div>
       </div>
     </section>}
-    </>}
   </section>
 }

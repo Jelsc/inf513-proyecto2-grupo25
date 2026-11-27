@@ -35,7 +35,7 @@ type MenuItem = { route_key: 'portal' | 'news-admin' | 'catalog' | 'research-ext
 const roleName: Record<Account['role'], string> = { administrator: 'Superadministrador', administrative_staff: 'Personal administrativo', teacher: 'Docente', student: 'Estudiante' }
 const memberRoles = ['student', 'teacher'] as const
 const menuSections = { 'news-admin': 'news', catalog: 'catalog', 'research-extension': 'modules', users: 'users', reports: 'reports', audit: 'audit', backups: 'backups' } as const
-const staffMenuSections: readonly AdminSection[] = ['news', 'users', 'reports', 'audit']
+const staffMenuSections: readonly AdminSection[] = ['news', 'users', 'reports', 'audit', 'catalog', 'modules']
 
 function canManageAccount(actor: Account, target: Account) {
   return actor.id !== target.id && (target.role === 'teacher' || target.role === 'student' || (actor.role === 'administrator' && target.role === 'administrative_staff'))
@@ -118,9 +118,13 @@ function App() {
     const section = menuSections[item.route_key]
     return isMaster || (isStaff && staffMenuSections.includes(section)) ? [{ section, label: item.label }] : []
   })
-  const allowedSections: AdminSection[] = ['dashboard', 'review', 'campaign', ...workspaceMenu.map((item) => item.section)]
-  if (isMaster) allowedSections.push('settings')
-  const adminSection = allowedSections.includes(requestedSection) ? requestedSection : 'dashboard'
+  const allowedSections: AdminSection[] = ['dashboard', 'review', ...workspaceMenu.map((item) => item.section)]
+  if (isMaster) allowedSections.push('campaign', 'settings')
+  const auditRoute = pathname === '/admin/audit' || pathname === '/admin/action-audits'
+  const campaignRoute = pathname === '/admin/donation-campaign'
+  const adminSection = auditRoute && (isMaster || isStaff) ? 'audit'
+    : campaignRoute && isMaster ? 'campaign'
+      : allowedSections.includes(requestedSection) ? requestedSection : 'dashboard'
   const showAccounts = (isMaster || isStaff) && adminSection === 'users'
   const visibleAccounts = accounts.filter((account) => !isStaff || account.role === 'teacher' || account.role === 'student')
   const filteredAccounts = visibleAccounts.filter((account) => `${account.name} ${account.email}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
@@ -225,7 +229,7 @@ function App() {
   if (pathname === '/forgot-password' || pathname === '/reset-password') return <PasswordRecovery reset={pathname === '/reset-password'} />
   if (!identity && pathname === '/login') return <LoginForm error={error} saving={saving} onSubmit={(event) => void login(event)} onClose={() => { setError(''); window.history.pushState({}, '', '/'); setPathname('/') }} />
   if (pathname.startsWith('/products/')) return <PublicProductDetail key={pathname} code={pathname.slice('/products/'.length)} onLogin={() => { window.history.pushState({}, '', '/login'); setPathname('/login') }} />
-  if (pathname.startsWith('/news/')) return <PublicNewsDetail key={pathname} slug={decodeNewsSlug(pathname)} />
+  if (pathname.startsWith('/news/')) return <PublicNewsDetail key={pathname} slug={decodeNewsSlug(pathname)} onLogin={() => { setError(''); const path = identity ? '/' : '/login'; window.history.pushState({}, '', path); setPathname(path) }} />
   if (pathname === '/campana') return <PublicDonationCampaign />
   const logoutControl = { run: () => void logout(), pending: logoutState === 'pending', failed: logoutState === 'failed' }
   if (identity?.role !== 'administrative_staff' && (pathname.startsWith('/research/projects/') || pathname.startsWith('/extension/records/'))) return identity ? <SignedInShell identity={identity} subtitle={identity.role === 'administrator' ? 'Administración del sistema' : 'Espacio de autoría'} page="research-extension" logout={logoutControl} navigation={<><a className="nav-link" href="/">{identity.role === 'administrator' ? 'Panel general' : 'Resumen'}</a><span className="nav-current" aria-current="page">Investigación y extensión</span></>}><ResearchExtensionModules key={pathname} identity={identity} detailRoute={pathname} /></SignedInShell> : <PublicPortal onLogin={() => { window.history.pushState({}, '', '/login'); setPathname('/login') }} />
@@ -237,13 +241,19 @@ function App() {
 
   function navigateAdmin(section: AdminSection) {
     if (!allowedSections.includes(section)) return
+    if (section === 'audit' || section === 'campaign' || auditRoute || campaignRoute) {
+      const path = section === 'audit' ? '/admin/audit' : section === 'campaign' ? '/admin/donation-campaign' : '/'
+      window.history.replaceState({}, '', path)
+      setPathname(path)
+    }
     setAdminSection(section)
     setEditing(null)
     setAccountEditorOpen(false)
     setError('')
   }
   const navigation: { section: AdminSection; label: string }[] = [
-    { section: 'dashboard', label: 'Panel general' }, { section: 'review', label: 'Revisión editorial' }, { section: 'campaign', label: 'Campaña de digitalización' }, ...workspaceMenu,
+    { section: 'dashboard', label: 'Panel general' }, { section: 'review', label: 'Revisión editorial' },
+    ...(isMaster ? [{ section: 'campaign' as const, label: 'Campaña de digitalización' }] : []), ...workspaceMenu,
   ]
   if (isMaster) navigation.push({ section: 'settings', label: 'Configuración' })
   const adminNavigation = <>{navigation.map(({ section, label }) => <button type="button" key={section} className={adminSection === section ? 'nav-current' : 'nav-link'} aria-current={adminSection === section ? 'page' : undefined} onClick={() => navigateAdmin(section)}>{label}</button>)}</>
@@ -252,8 +262,8 @@ function App() {
   const canEnterCredentials = !editing || isMaster
 
   return <SignedInShell identity={identity} subtitle={isStaff ? 'Operación del repositorio' : 'Administración del sistema'} page={`admin-${adminSection === 'modules' ? 'research-extension' : adminSection}`} logout={logoutControl} navigation={adminNavigation}>
-        {adminSection === 'campaign' && <DonationCampaignAdministration />}
-        {adminSection === 'dashboard' ? <AdminDashboard allowedSections={allowedSections} onNavigate={navigateAdmin} /> : adminSection === 'review' ? <section className="content editorial-review-screen"><div className="page-heading"><div><h1>{isStaff ? 'Revisión editorial' : 'Revisión y publicación'}</h1><p className="muted">Revisá los productos enviados y registrá decisiones en su historial.</p></div></div><ProductReviewQueue identity={identity} onChanged={() => undefined} /></section> : adminSection === 'settings' && identity.role === 'administrator' ? <GovernanceSettings /> : adminSection === 'audit' ? <ActionAudit scoped={isStaff} /> : adminSection === 'backups' && identity.role === 'administrator' ? <BackupAdministration /> : adminSection === 'reports' ? <RepositoryReports showRestrictedReports={isMaster} /> : adminSection === 'news' && (isMaster || isStaff) ? <NewsAdministration /> : adminSection === 'catalog' && identity.role === 'administrator' ? <ProductCatalog identity={identity} /> : adminSection === 'modules' && identity.role === 'administrator' ? <ResearchExtensionModules identity={identity} initialModule={moduleFromUrl} /> : showAccounts && <>
+        {adminSection === 'campaign' && isMaster && <DonationCampaignAdministration />}
+        {adminSection === 'dashboard' ? <AdminDashboard allowedSections={allowedSections} onNavigate={navigateAdmin} classificationOnly={isStaff} /> : adminSection === 'review' ? <section className="content editorial-review-screen"><div className="page-heading"><div><h1>{isStaff ? 'Revisión editorial' : 'Revisión y publicación'}</h1><p className="muted">Revisá los productos enviados y registrá decisiones en su historial.</p></div></div><ProductReviewQueue identity={identity} onChanged={() => undefined} /></section> : adminSection === 'settings' && identity.role === 'administrator' ? <GovernanceSettings /> : adminSection === 'audit' ? <ActionAudit scoped={isStaff} /> : adminSection === 'backups' && identity.role === 'administrator' ? <BackupAdministration /> : adminSection === 'reports' ? <RepositoryReports showRestrictedReports={isMaster} /> : adminSection === 'news' && (isMaster || isStaff) ? <NewsAdministration /> : adminSection === 'catalog' ? <ProductCatalog identity={identity} /> : adminSection === 'modules' ? <ResearchExtensionModules identity={identity} initialModule={moduleFromUrl} /> : showAccounts && <>
        <section className="content" id="usuarios"><div className="page-heading"><div><h1>Usuarios</h1><p className="muted">{isStaff ? 'Administrá las cuentas de docentes y estudiantes.' : 'Administrá las cuentas y sus perfiles institucionales.'}</p></div><span className="count" aria-live="polite">{visibleAccounts.length} {visibleAccounts.length === 1 ? 'cuenta' : 'cuentas'}</span></div>
       {error && <p className="alert" role="alert">{error}</p>}
       {!accountEditorOpen && <div className="creation-toolbar"><button className="primary-button" type="button" onClick={() => setAccountEditorOpen(true)}>Crear o continuar cuenta</button></div>}

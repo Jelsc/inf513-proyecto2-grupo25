@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
 
 const origin = 'http://127.0.0.1:4173'
-const preview = spawn('npm', ['run', 'preview', '--', '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore' })
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore' })
 const publicEndpoint = '/api/portal/donation-campaign'
 const adminEndpoint = '/api/admin/donation-campaign'
 const screenshots = process.env.SCREENSHOT_DIR
@@ -50,7 +50,7 @@ try {
       return route.fulfill({ status: 201, json: { checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_OnlyFixture' } })
     }
     if (path.startsWith(adminEndpoint)) {
-      assert.equal(role, 'administrative_staff')
+      assert.equal(role, 'administrator')
       if (path.endsWith('/goal-history')) return route.fulfill({ json: { data: { entries: goalChanges, page: 1, has_more: false } } })
       if (method !== 'GET') {
         const payload = request.postDataJSON()
@@ -58,7 +58,7 @@ try {
         if (method === 'PATCH') {
           if (campaign.status === 'published') {
             assert.deepEqual(Object.keys(payload).sort(), ['goal_minor', 'version'])
-            goalChanges = [{ id: 1, actor_id: 2, old_goal_minor: campaign.goal_minor, new_goal_minor: payload.goal_minor, created_at: '2026-11-25T12:00:00Z' }]
+            goalChanges = [{ id: 1, actor_id: 2, actor_current_name: 'Cuenta de prueba', old_goal_minor: campaign.goal_minor, new_goal_minor: payload.goal_minor, created_at: '2026-11-25T12:00:00Z' }]
           }
           campaign = { ...campaign, ...payload, version: campaign.version + 1 }
         } else {
@@ -79,6 +79,11 @@ try {
   await page.getByText('No hay una campaña publicada.').waitFor()
 
   role = 'administrative_staff'
+  await page.goto(`${origin}/admin/donation-campaign`)
+  await page.getByRole('heading', { name: 'Estado del repositorio' }).waitFor()
+  assert.equal(await campaignHeading.count(), 0)
+
+  role = 'administrator'
   await page.goto(origin)
   await page.getByRole('button', { name: 'Abrir menú de trabajo' }).click()
   await page.getByRole('dialog', { name: 'Menú de trabajo' }).getByRole('button', { name: 'Campaña de digitalización' }).click()
@@ -91,14 +96,14 @@ try {
   await page.getByRole('heading', { name: 'Publicada' }).waitFor()
   await page.getByLabel('Meta en USD').fill('400,50')
   await page.getByRole('button', { name: 'Guardar meta' }).click()
-  await page.getByText('Cuenta n.º 2', { exact: false }).waitFor()
+  await page.getByText('Cuenta n.º 2 · Nombre actual: Cuenta de prueba', { exact: false }).waitFor()
   assert.equal(goalChanges[0].new_goal_minor, 40050)
   await page.getByRole('button', { name: 'Apariencia', exact: true }).click()
   await page.getByText('Noche', { exact: true }).click()
   await page.getByRole('button', { name: 'Cerrar preferencias de apariencia' }).click()
   assert(await noOverflow(), 'Campaign administration overflows at 390 px')
   assert.equal(await campaignHeading.evaluate((heading) => getComputedStyle(heading).color), 'rgb(209, 218, 244)')
-  if (screenshots) await page.screenshot({ path: `${screenshots}/staff-night-390.png`, fullPage: true })
+  if (screenshots) await page.screenshot({ path: `${screenshots}/master-night-390.png`, fullPage: true })
 
   role = 'student'
   await page.goto(origin)
@@ -136,7 +141,7 @@ try {
   assert(await noOverflow(), 'Closed public campaign overflows at 1440 px')
   if (screenshots) await page.screenshot({ path: `${screenshots}/public-closed-1440.png`, fullPage: true })
   assert.deepEqual(errors, [])
-  console.log('PASS: published and closed public screens, anonymous keyboard checkout, no return-side confirmation, staff workflow and readable goal audit, member navigation, and mobile night layout.')
+  console.log('PASS: published and closed public campaign, anonymous keyboard checkout, no return-side confirmation, superadmin workflow and goal history, staff denial, member navigation, and mobile night layout.')
 } finally {
   await browser?.close()
   preview.kill()

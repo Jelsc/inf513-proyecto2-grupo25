@@ -136,7 +136,7 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class])->group(function 
     });
     Route::middleware('can:manage-catalog')->post('/admin/catalog/products/{product}/publish', [AcademicProductWorkflowController::class, 'publish']);
 
-    Route::middleware('can:manage-catalog')->prefix('admin/catalog/taxonomies')->group(function () {
+    Route::middleware('can:manage-classifications')->prefix('admin/catalog/taxonomies')->group(function () {
         Route::get('/{taxonomy}', [CatalogTaxonomyController::class, 'administrationIndex'])
             ->whereIn('taxonomy', ['product-types', 'research-lines', 'subject-areas']);
         Route::post('/{taxonomy}', [CatalogTaxonomyController::class, 'store'])
@@ -147,7 +147,7 @@ Route::middleware(['auth:sanctum', EnsureActiveAccount::class])->group(function 
             ->whereIn('taxonomy', ['product-types', 'research-lines', 'subject-areas']);
     });
 
-    Route::middleware('can:manage-catalog')->prefix('admin/extension/types')->group(function () {
+    Route::middleware('can:manage-classifications')->prefix('admin/extension/types')->group(function () {
         Route::get('/', [ExtensionTypeController::class, 'administrationIndex']);
         Route::post('/', [ExtensionTypeController::class, 'store']);
         Route::put('/{extensionType}', [ExtensionTypeController::class, 'update']);

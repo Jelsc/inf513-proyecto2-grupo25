@@ -17,7 +17,7 @@ const destinations: { key: AdminSection; label: string; description: string }[] 
   { key: 'backups', label: 'Respaldos', description: 'Copias cifradas y recuperación aislada' },
 ]
 
-export function AdminDashboard({ onNavigate, allowedSections }: { onNavigate: (section: AdminSection) => void; allowedSections: readonly AdminSection[] }) {
+export function AdminDashboard({ onNavigate, allowedSections, classificationOnly = false }: { onNavigate: (section: AdminSection) => void; allowedSections: readonly AdminSection[]; classificationOnly?: boolean }) {
   const [report, setReport] = useState<Report | null>(null)
   const [queue, setQueue] = useState<CatalogProduct[] | null>(null)
   const [reportError, setReportError] = useState('')
@@ -48,6 +48,6 @@ export function AdminDashboard({ onNavigate, allowedSections }: { onNavigate: (s
     <section className="dashboard-panel dashboard-queue"><div className="dashboard-panel-head"><div><p className="eyebrow">Cola editorial</p><h2>Requieren atención</h2></div><button type="button" className="text-button" onClick={() => onNavigate('review')}>Ver cola →</button></div>
       {queueError ? <p className="dashboard-empty" role="alert">{queueError}</p> : !queue ? <p className="dashboard-empty" role="status" aria-busy="true">Cargando cola editorial…</p> : !queue.length ? <p className="dashboard-empty">No hay productos pendientes de revisión.</p> : <><div className="dashboard-rows">{queue.slice(0, 5).map((product) => <div className="dashboard-row" key={product.id}><p><strong>{product.title}</strong><small>{product.code}</small></p><span className={`catalog-status ${product.status}`}>{statusLabels[product.status] ?? product.status}</span></div>)}</div><p className="dashboard-footnote">Mostrando hasta 5 productos de la cola cargada.</p></>}
     </section>
-    <section className="admin-destinations" aria-label="Áreas de trabajo del repositorio">{destinations.filter((destination) => allowedSections.includes(destination.key)).map((destination) => <button type="button" key={destination.key} onClick={() => onNavigate(destination.key)}><strong>{destination.label}</strong><span>{destination.description}</span><span aria-hidden="true">→</span></button>)}</section>
+    <section className="admin-destinations" aria-label="Áreas de trabajo del repositorio">{destinations.filter((destination) => allowedSections.includes(destination.key)).map((destination) => <button type="button" key={destination.key} onClick={() => onNavigate(destination.key)}><strong>{destination.label}</strong><span>{classificationOnly && destination.key === 'catalog' ? 'Tipos de producto, líneas de investigación y áreas temáticas' : destination.description}</span><span aria-hidden="true">→</span></button>)}</section>
   </section>
 }

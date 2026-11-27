@@ -108,7 +108,9 @@ class BackupsTest extends TestCase
         $this->assertSame($donationId, $recoveredDatabase->query('SELECT id FROM campaign_donations')->fetchColumn());
         $this->assertSame(200, (int) $recoveredDatabase->query('SELECT amount_minor FROM campaign_donations')->fetchColumn());
         $this->get('/api/admin/backups/'.$id.'/download')->assertOk()->assertHeader('Cache-Control', 'no-store, private');
-        $this->getJson('/api/admin/backups/'.$id.'/history')->assertOk()->assertJsonCount(3, 'data.data');
+        $this->getJson('/api/admin/backups/'.$id.'/history')->assertOk()->assertJsonCount(3, 'data.data')
+            ->assertJsonPath('data.data.0.actor_id', $this->admin->id)
+            ->assertJsonPath('data.data.0.actor_current_name', $this->admin->name);
         $this->assertDatabaseHas('action_audits', ['action' => 'backup.restore', 'outcome' => 'success', 'actor_id' => $this->admin->id]);
     }
 

@@ -10,15 +10,20 @@ class NewsRepository
 {
     public function listForAdministration(): Collection
     {
-        return News::query()->with('photos')->orderByDesc('updated_at')->get();
+        return News::query()->with('photos')->orderByDesc('updated_at')->get()->makeVisible('edit_token');
     }
 
     public function listPublished(?string $search = null): Collection
     {
         return $this->publishedQuery($search)
+            ->with('photos')
             ->orderByDesc('published_at')
             ->orderByDesc('id')
-            ->get(['id', 'title', 'slug', 'summary', 'status', 'published_at', 'updated_at']);
+            ->get(['id', 'title', 'slug', 'summary', 'status', 'published_at', 'updated_at', 'cover_photo_id'])
+            ->each(function (News $item): void {
+                $item->setRelation('cover_photo', $item->photos->find($item->cover_photo_id) ?? $item->photos->first());
+                $item->unsetRelation('photos')->makeHidden('cover_photo_id');
+            });
     }
 
     public function findPublishedBySlug(string $slug): ?News
@@ -28,14 +33,14 @@ class NewsRepository
 
     public function create(array $attributes): News
     {
-        return News::query()->create($attributes)->refresh();
+        return News::query()->create($attributes)->refresh()->makeVisible('edit_token');
     }
 
     public function update(News $news, array $attributes): News
     {
         $news->update($attributes);
 
-        return $news->refresh()->load('photos');
+        return $news->refresh()->load('photos')->makeVisible('edit_token');
     }
 
     public function publish(News $news): News

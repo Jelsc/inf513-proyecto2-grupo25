@@ -49,11 +49,14 @@ class DonationCampaignService
 
     public function history(): array
     {
-        $page = DB::table('action_audits')->where('action', self::GOAL_ACTION)->where('target_type', 'donation_campaigns')
+        $page = DB::table('action_audits')->leftJoin('users', 'users.id', '=', 'action_audits.actor_id')
+            ->where('action', self::GOAL_ACTION)->where('target_type', 'donation_campaigns')
             ->where('target_id', (string) self::CAMPAIGN)->where('outcome', 'success')
-            ->orderByDesc('id')->simplePaginate(20, ['id', 'actor_id', 'before', 'after', 'created_at'])
+            ->orderByDesc('action_audits.id')
+            ->simplePaginate(20, ['action_audits.id', 'actor_id', 'before', 'after', 'action_audits.created_at', 'users.name as actor_current_name'])
             ->through(fn (object $entry): array => [
                 'id' => (int) $entry->id, 'actor_id' => $entry->actor_id === null ? null : (int) $entry->actor_id,
+                'actor_current_name' => $entry->actor_current_name,
                 'created_at' => Carbon::parse($entry->created_at)->toISOString(),
                 'old_goal_minor' => json_decode($entry->before, true)['goal_minor'] ?? null,
                 'new_goal_minor' => json_decode($entry->after, true)['goal_minor'] ?? null,

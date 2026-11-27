@@ -6,7 +6,7 @@ html:has(.portal-shell), html:has(.portal-shell) body { min-width: 0; }
 .public-menu-toggle { display: none; }
 .public-navigation .public-menu { display: flex; align-items: center; gap: 4px; }
 .public-navigation .public-menu a { white-space: nowrap; font-size: .78rem; text-decoration: none; }
-.public-navigation .public-menu a[aria-current="page"] { color: var(--brand-red); text-decoration: underline; text-underline-offset: 8px; }
+.public-navigation .public-menu a:is([aria-current="page"], [aria-current="location"]) { color: var(--brand-red); text-decoration: underline; text-underline-offset: 8px; }
 .public-navigation .portal-login-toggle { margin: 0 0 0 12px; border: 1px solid currentColor; background: transparent; white-space: nowrap; }
 .portal-shell > .portal-intro { display: grid; width: 100%; max-width: none; margin: 0; }
 .portal-intro-copy { min-width: 0; }

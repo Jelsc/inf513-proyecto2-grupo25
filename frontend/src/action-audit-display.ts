@@ -1,15 +1,18 @@
 import { formatCampaignAmount } from './donation-campaign'
+import { formatAccountReference } from './admin-references'
 
 export type AuditEntry = {
   id: number
   actor_id: number | null
+  actor_current_name?: string | null
   action: string
   target_type: string
   target_id: string | null
+  target_current_label?: string | null
   outcome: string
   before?: string
   after?: string
-  created_at: string
+  created_at: string | null
 }
 
 const targets = new Map(Object.entries({
@@ -108,13 +111,15 @@ export function auditSummary(entry: AuditEntry) {
   const action = actions.get(actionKey)
   const target = targets.get(entry.target_type) ?? action?.[1]
   const outcome = entry.outcome === 'success' ? 'Completada' : entry.outcome === 'failed' ? 'No completada' : 'Resultado no disponible'
-  const targetNumber = target && entry.target_id && /^[1-9]\d*$/.test(entry.target_id) ? ` n.º ${entry.target_id}` : ''
-  const actor = entry.actor_id !== null && Number.isSafeInteger(entry.actor_id) && entry.actor_id > 0 ? `Cuenta n.º ${entry.actor_id}` : 'Sin cuenta identificada'
+  const targetId = entry.target_id ?? ''
+  const targetNumber = /^[1-9]\d*$/.test(targetId) ? ` n.º ${targetId}` : ''
+  const backupId = entry.target_type === 'backup_runs' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(targetId) ? ` · ${targetId}` : ''
+  const currentLabel = targetNumber && entry.target_current_label?.trim() ? ` · Nombre o título actual: ${entry.target_current_label.trim()}` : ''
   return {
     action: entry.outcome !== 'success' ? describeAttempt(action?.[0])
       : action?.[0] ?? (entry.action === 'created' ? 'Creó un registro' : entry.action === 'updated' ? 'Actualizó un registro' : 'Registró una operación'),
-    target: target ? `${target}${targetNumber}` : 'Sin registro identificado',
-    actor,
+    target: target ? `${target}${targetNumber}${backupId}${currentLabel}` : 'Sin registro identificado',
+    actor: formatAccountReference(entry.actor_id, entry.actor_current_name),
     outcome,
     changes: auditChanges(entry.before, entry.after, entry.action === 'campaign.goal_changed' && entry.target_type === 'donation_campaigns'),
   }

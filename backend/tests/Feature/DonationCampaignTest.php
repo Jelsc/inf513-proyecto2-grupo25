@@ -27,23 +27,26 @@ class DonationCampaignTest extends TestCase
     {
         parent::setUp();
         Http::preventStrayRequests();
+        config(['donations.test_enabled' => false, 'donations.stripe_test_key' => null, 'donations.stripe_test_signing_secret' => null]);
     }
 
-    public function test_staff_can_manage_the_campaign_and_review_the_original_goal_evidence(): void
+    public function test_only_master_can_manage_the_campaign_and_review_the_original_goal_evidence(): void
     {
         $this->getJson(self::PUBLIC)->assertOk()->assertExactJson(['data' => null]);
         $this->getJson(self::ADMIN)->assertUnauthorized();
         $this->patchJson(self::ADMIN, $this->draft())->assertUnauthorized();
         $this->getJson(self::ADMIN.'/goal-history')->assertUnauthorized();
-        $member = User::factory()->create(['role' => 'teacher']);
-        $this->actingAs($member)->getJson(self::ADMIN)->assertForbidden();
-        $this->patchJson(self::ADMIN, $this->draft())->assertForbidden();
-        $this->postJson(self::ADMIN.'/publish', ['version' => 1])->assertForbidden();
-        $this->postJson(self::ADMIN.'/close', ['version' => 1])->assertForbidden();
-        $this->getJson(self::ADMIN.'/goal-history')->assertForbidden();
+        foreach (['teacher', 'student', 'administrative_staff'] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]))->getJson(self::ADMIN)->assertForbidden();
+            $this->patchJson(self::ADMIN, $this->draft())->assertForbidden();
+            $this->postJson(self::ADMIN.'/publish', ['version' => 1])->assertForbidden();
+            $this->postJson(self::ADMIN.'/close', ['version' => 1])->assertForbidden();
+            $this->getJson(self::ADMIN.'/goal-history')->assertForbidden();
+            $this->getJson(self::PUBLIC)->assertOk();
+        }
 
-        $staff = User::factory()->create(['role' => 'administrative_staff']);
-        $this->actingAs($staff)->postJson(self::ADMIN.'/publish', ['version' => 1])->assertConflict();
+        $master = User::factory()->create(['role' => 'administrator']);
+        $this->actingAs($master)->postJson(self::ADMIN.'/publish', ['version' => 1])->assertConflict();
         $this->patchJson(self::ADMIN, $this->draft() + ['stripe_test_key' => 'discard'])->assertUnprocessable();
         $this->patchJson(self::ADMIN, $this->draft())->assertOk()->assertJsonPath('data.version', 2);
         $this->getJson(self::PUBLIC)->assertExactJson(['data' => null]);
@@ -53,11 +56,13 @@ class DonationCampaignTest extends TestCase
         $this->patchJson(self::ADMIN, ['version' => 3, 'goal_minor' => 40000])->assertOk()->assertJsonPath('data.version', 4);
         $this->patchJson(self::ADMIN, ['version' => 4, 'goal_minor' => 40000])->assertOk()->assertJsonPath('data.version', 4);
         $evidence = DB::table('action_audits')->where('action', 'campaign.goal_changed')->sole();
-        $this->assertSame($staff->id, $evidence->actor_id);
+        $this->assertSame($master->id, $evidence->actor_id);
         $this->assertSame(['goal_minor' => 30000], json_decode($evidence->before, true));
         $this->assertSame(['goal_minor' => 40000], json_decode($evidence->after, true));
+        $master->update(['name' => 'Current campaign operator']);
         $this->getJson(self::ADMIN.'/goal-history')->assertOk()->assertJsonCount(1, 'data.entries')
-            ->assertJsonPath('data.entries.0.actor_id', $staff->id)
+            ->assertJsonPath('data.entries.0.actor_id', $master->id)
+            ->assertJsonPath('data.entries.0.actor_current_name', 'Current campaign operator')
             ->assertJsonPath('data.entries.0.old_goal_minor', 30000)
             ->assertJsonPath('data.entries.0.new_goal_minor', 40000)
             ->assertJsonMissingPath('data.entries.0.before');
@@ -69,7 +74,7 @@ class DonationCampaignTest extends TestCase
         $this->getJson(self::PUBLIC)->assertOk()->assertJsonPath('data.status', 'closed');
     }
 
-    public function test_master_can_edit_and_inactive_staff_cannot_manage(): void
+    public function test_master_can_edit_and_inactive_master_cannot_manage(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'administrator']))->getJson(self::ADMIN)->assertOk();
         $this->patchJson(self::ADMIN, $this->draft())->assertOk();
@@ -77,7 +82,7 @@ class DonationCampaignTest extends TestCase
         $this->patchJson(self::ADMIN, ['version' => 3, 'goal_minor' => 50000])->assertOk();
         $this->getJson(self::ADMIN.'/goal-history')->assertOk()->assertJsonPath('data.entries.0.new_goal_minor', 50000);
         $this->postJson(self::ADMIN.'/close', ['version' => 4])->assertOk();
-        $this->actingAs(User::factory()->create(['role' => 'administrative_staff', 'is_active' => false]))
+        $this->actingAs(User::factory()->create(['role' => 'administrator', 'is_active' => false]))
             ->getJson(self::ADMIN)->assertUnauthorized();
         $this->postJson(self::ADMIN.'/close', ['version' => 5])->assertUnauthorized();
     }
@@ -200,7 +205,7 @@ class DonationCampaignTest extends TestCase
             $this->signed($this->event($first, [$field => $bad]))->assertBadRequest();
         }
         $this->getJson(self::PUBLIC)->assertJsonPath('data.confirmed_minor', 0);
-        $this->actingAs(User::factory()->create(['role' => 'administrative_staff']))
+        $this->actingAs(User::factory()->create(['role' => 'administrator']))
             ->postJson(self::ADMIN.'/close', ['version' => 3])->assertOk();
         $this->postJson(self::PUBLIC.'/checkout', ['amount_minor' => 100])->assertConflict();
 

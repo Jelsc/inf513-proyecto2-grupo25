@@ -36,7 +36,9 @@ class BackupController extends Controller
     {
         $request->validate(['page' => ['sometimes', 'integer', 'between:1,100000']]);
 
-        $events = DB::table('backup_events')->where('backup_id', $backup->id)->orderByDesc('id')->paginate(20)
+        $events = DB::table('backup_events')->leftJoin('users', 'users.id', '=', 'backup_events.actor_id')
+            ->where('backup_events.backup_id', $backup->id)->orderByDesc('backup_events.id')
+            ->paginate(20, ['backup_events.*', 'users.name as actor_current_name'])
             ->through(function (object $event): object {
                 $event->created_at = Carbon::parse($event->created_at, 'UTC')->toISOString();
 
